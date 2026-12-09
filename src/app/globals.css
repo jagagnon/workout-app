@@ -889,7 +889,8 @@ a { color: inherit; text-decoration: none; }
 .log-field.required input { border-color: var(--accent); }
 
 .log-seg { display: flex; gap: 4px; }
-.log-seg button {
+.log-seg button,
+.log-seg a {
   min-height: 44px;
   min-width: 44px;
   padding: 0 12px;
@@ -900,9 +901,14 @@ a { color: inherit; text-decoration: none; }
   font-family: var(--font-mono);
   font-size: 11px;
   letter-spacing: 0.06em;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
 }
-.log-seg button.active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.log-seg button.active,
+.log-seg a.active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 
 .log-note {
   margin-top: 8px;

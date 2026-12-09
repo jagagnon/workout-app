@@ -1,12 +1,11 @@
 import Link from "next/link";
 import { muscleUpContext, muscleUpLadder, prBoard, recentCalendar, roadmapAchieved } from "../lib/progress";
-import { planForDate } from "../lib/plans";
 import { LadderChart } from "./components/LadderChart";
 import { PrBoard } from "./components/PrBoard";
 import { WorkoutCalendar } from "./components/WorkoutCalendar";
-import { RoadmapGates } from "./components/RoadmapGates";
+import { LocalRoadmapGates } from "./components/LocalRoadmapGates";
+import { TodaysUpperWarmup } from "./components/TodaysUpperWarmup";
 import { fmtDay } from "../lib/date-format";
-import { UPPER_WARMUP } from "../lib/warmup";
 
 export const dynamic = "force-dynamic";
 
@@ -15,19 +14,10 @@ const PROGRAM_START = new Date("2026-06-01T00:00:00Z");
 
 const fmtDate = (d: unknown) => fmtDay(d as string);
 
-// Local TZ-correct "today" (mirrors log/page.tsx; kept self-contained).
-function todayZurich(): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit",
-  }).format(new Date());
-}
-
 export default async function Home() {
-  const [ladderRaw, prs, calendarRows, muCtx, achieved, todaysPlan] = await Promise.all([
+  const [ladderRaw, prs, calendarRows, muCtx, achieved] = await Promise.all([
     muscleUpLadder(), prBoard(), recentCalendar(), muscleUpContext(), roadmapAchieved(),
-    planForDate(todayZurich()),
   ]);
-  const today = new Date().toISOString().slice(0, 10);
 
   const ladder = (ladderRaw as Array<{ date: unknown; load_value: number | null; metric_value: number }>)
     .filter((r) => r.load_value != null)
@@ -98,19 +88,14 @@ export default async function Home() {
           )}
         </section>
 
-        {todaysPlan?.region === "U" && (
-          <section className="card rise" style={{ animationDelay: "175ms" }}>
-            <div className="card-title">Warm-up · Upper</div>
-            <p className="log-plan-body">{UPPER_WARMUP.join(" · ")}</p>
-          </section>
-        )}
+        <TodaysUpperWarmup />
 
         <section className="card span2 rise" style={{ animationDelay: "210ms" }}>
           <div className="card-title-row">
             <div className="card-title">Roadmap Gates</div>
             <span className="cal-hint">to {GOAL.toISOString().slice(0, 7)}</span>
           </div>
-          <RoadmapGates achieved={achieved} today={today} />
+          <LocalRoadmapGates achieved={achieved} />
         </section>
 
         <section className="card rise" style={{ animationDelay: "245ms" }}>

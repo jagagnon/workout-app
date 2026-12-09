@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { formatLoad } from "../../lib/load";
 import { Sparkline } from "../components/Sparkline";
 import type { HistoryPoint } from "../../lib/progress";
@@ -138,15 +139,19 @@ type EntryResult = {
   candidates?: string[];
 };
 
-export function LogForm({ date, plan, items, registry, history }: {
+export function LogForm({ date, region: initialRegion, planRegions = [], plan, items, registry, history }: {
   date: string;
+  region: "U" | "L";
+  // Regions that have a plan on this date. Picking one reloads that plan's items.
+  planRegions?: Array<"U" | "L">;
   plan: PlanRow | null;
   items: PlanItem[];
   registry: RegistryRow[];
   history: Record<string, HistoryPoint[]>;
 }) {
+  const router = useRouter();
   const [cards, setCards] = useState<Card[]>(() => cardsFromPlan(items, history));
-  const [region, setRegion] = useState<"U" | "L">((plan?.region as "U" | "L") ?? "U");
+  const [region, setRegion] = useState<"U" | "L">(initialRegion);
   const [type, setType] = useState<string>(plan?.stimulus ?? "");
   const [rpe, setRpe] = useState("");
   const [hist, setHist] = useState(history);
@@ -220,6 +225,20 @@ export function LogForm({ date, plan, items, registry, history }: {
   const patch = useCallback((key: string, p: Partial<Card>) => {
     setCards((cs) => cs.map((c) => (c.key === key ? { ...c, ...p } : c)));
   }, []);
+
+  // A region that has its own plan has to load that plan. Flipping the label
+  // in place would keep the other session's exercises on screen.
+  const selectRegion = useCallback((v: "U" | "L") => {
+    if (v === region) return;
+    if (planRegions.includes(v)) {
+      const params = new URLSearchParams(window.location.search);
+      params.set("date", date);
+      params.set("region", v);
+      router.push(`/log?${params.toString()}`);
+      return;
+    }
+    setRegion(v);
+  }, [date, planRegions, region, router]);
 
   // Swapping a lift re-points the history strip; the fetch is per-swap, not per-card.
   const swapExercise = useCallback(async (key: string, name: string) => {
@@ -375,7 +394,7 @@ export function LogForm({ date, plan, items, registry, history }: {
               <Segmented
                 value={region}
                 options={[{ v: "U", l: "Upper" }, { v: "L", l: "Lower" }]}
-                onChange={(v) => setRegion(v as "U" | "L")}
+                onChange={(v) => selectRegion(v as "U" | "L")}
               />
               <Segmented
                 value={type}

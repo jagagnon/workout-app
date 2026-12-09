@@ -1,12 +1,27 @@
+"use client";
+
 import { fmtDayWeekday } from "../../lib/date-format";
+import { useLocalCalendarDate } from "./useLocalCalendarDate";
 
 const WEEKS = 3;
 const DOW_LABELS = ["M", "T", "W", "T", "F", "S", "S"];
 
 type CalendarRow = { date: unknown; region: string | null; type: string | null; rpe: number | null };
 
-function utcDay(d: Date): Date {
-  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+function utcDateFromKey(key: string): Date {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d));
+}
+
+// Session dates are calendar keys (a date column, or midnight UTC). Read that
+// day back. Do not reinterpret it in the browser's zone.
+function storedKey(value: unknown): string {
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  const s = String(value);
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(s);
+  if (m) return m[1];
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? s : d.toISOString().slice(0, 10);
 }
 
 function addDays(d: Date, n: number): Date {
@@ -43,13 +58,17 @@ function dayClass(d: { sessions: Array<{ region: string | null }>; isFuture: boo
 }
 
 export function WorkoutCalendar({ rows }: { rows: CalendarRow[] }) {
-  const today = utcDay(new Date());
-  const todayKey = isoDay(today);
+  // Null until the browser zone is known, so the server HTML doesn't highlight
+  // the UTC day and then disagree with hydration.
+  const todayKey = useLocalCalendarDate();
+  if (!todayKey) return <div className="cal" />;
+
+  const today = utcDateFromKey(todayKey);
   const firstMonday = addDays(mondayOf(today), -(WEEKS - 1) * 7);
 
   const byDay = new Map<string, Array<{ region: string | null; type: string | null; rpe: number | null }>>();
   for (const r of rows) {
-    const key = isoDay(utcDay(new Date(r.date as string)));
+    const key = storedKey(r.date);
     const list = byDay.get(key) ?? [];
     list.push({ region: r.region, type: r.type, rpe: r.rpe });
     byDay.set(key, list);
@@ -60,7 +79,7 @@ export function WorkoutCalendar({ rows }: { rows: CalendarRow[] }) {
     const days = Array.from({ length: 7 }, (_, d) => {
       const date = addDays(weekStart, d);
       const key = isoDay(date);
-      return { date, key, sessions: byDay.get(key) ?? [], isFuture: date > today, isToday: key === todayKey };
+      return { date, key, sessions: byDay.get(key) ?? [], isFuture: key > todayKey, isToday: key === todayKey };
     });
     const count = (region: "U" | "L") =>
       days.reduce((n, d) => n + d.sessions.filter((s) => s.region === region).length, 0);

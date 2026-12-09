@@ -35,6 +35,8 @@ export interface PlanItem {
 
 export interface LogInput {
   date?: string;
+  /** Used only when `date` is omitted. /log always sends the device calendar date. */
+  timeZone?: string;
   region?: "U" | "L";
   type?: "Strength" | "Hypertrophy" | "Volume";
   rpe?: number;
