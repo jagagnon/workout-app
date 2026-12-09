@@ -8,9 +8,14 @@ function trimMonth(fmt: Intl.DateTimeFormat, d: Date): string {
     .join("");
 }
 
-const DAY = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short" });
+// UTC, not the viewer's zone. Plan and session dates are calendar keys stored
+// at UTC midnight ("2026-12-08" / "...T00:00:00.000Z"). Formatting them in a
+// US browser would otherwise paint the previous evening.
+const DAY = new Intl.DateTimeFormat("en-GB", {
+  day: "2-digit", month: "short", timeZone: "UTC",
+});
 const DAY_WEEKDAY = new Intl.DateTimeFormat("en-GB", {
-  weekday: "short", day: "2-digit", month: "short",
+  weekday: "short", day: "2-digit", month: "short", timeZone: "UTC",
 });
 
 /** "02 Sep" — the app's standard short date. */

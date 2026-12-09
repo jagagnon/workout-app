@@ -1,20 +1,17 @@
 import Link from "next/link";
 import { sql } from "../../db/client";
-import { planForDate } from "../../lib/plans";
+import { chooseLogPlan, plansForDate } from "../../lib/plans";
 import { parsePlanBody, extractPreface } from "../../lib/plan-body";
 import { matchExercise, type ExerciseRow } from "../../lib/exercises";
 import { recentPerExercise } from "../../lib/progress";
+import { isCalendarDate } from "../../lib/calendar-date";
+import { fmtDay } from "../../lib/date-format";
 import { UPPER_WARMUP } from "../../lib/warmup";
 import { LogForm, type RegistryRow } from "./LogForm";
+import { LocalDateGate } from "./LocalDateGate";
 import type { PlanItem } from "../../lib/types";
 
 export const dynamic = "force-dynamic";
-
-function todayZurich(): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit",
-  }).format(new Date());
-}
 
 // The form's exercise dropdown is keyed on canonical names, so a prescribed lift
 // has to be resolved before it can be pre-selected. A fuzzy hit is pre-selected
@@ -31,16 +28,26 @@ export default async function LogPage({
   searchParams,
 }: { searchParams: Promise<{ date?: string; region?: string }> }) {
   const params = await searchParams;
-  const date = params.date ?? todayZurich();
-  const region = params.region === "U" || params.region === "L" ? params.region : undefined;
+  // No calendar date yet — the browser fills in its own local day. Never guess
+  // from the server clock (UTC on Vercel) or from Europe/Zurich.
+  if (!isCalendarDate(params.date)) return <LocalDateGate />;
+  const date = params.date;
+  const requested = params.region === "U" || params.region === "L" ? params.region : undefined;
 
-  const [plan, registry] = await Promise.all([
-    planForDate(date, region),
+  const [plans, loggedRows, registry] = await Promise.all([
+    plansForDate(date),
+    sql`select region from session where date = ${date}` as unknown as Promise<Array<{ region: string | null }>>,
     sql`
       select id, canonical_name, aliases, family, default_load_type, primary_metric, region, accessory
       from exercise order by canonical_name
     ` as unknown as Promise<Array<RegistryRow & { aliases: string[] }>>,
   ]);
+
+  const logged = loggedRows
+    .map((r) => r.region)
+    .filter((r): r is "U" | "L" => r === "U" || r === "L");
+  const { plan, region } = chooseLogPlan(plans, requested, logged);
+  const planRegions = (["U", "L"] as const).filter((r) => plans.some((p) => p.region === r));
 
   // plan.items is the structured prescription when the generator sent one;
   // otherwise parse the body block every existing plan already has.
@@ -66,9 +73,24 @@ export default async function LogPage({
       <header className="topbar rise">
         <div>
           <Link href="/" className="back">&larr; Dashboard</Link>
+          <div className="kicker">{fmtDay(date)}</div>
           <h1 className="wordmark" style={{ fontSize: "clamp(28px, 6vw, 44px)" }}>Log</h1>
         </div>
       </header>
+      {planRegions.length > 1 && (
+        <div className="log-seg" style={{ marginBottom: 18 }} role="group" aria-label="Session">
+          {planRegions.map((r) => (
+            <Link
+              key={r}
+              href={`/log?date=${date}&region=${r}`}
+              className={region === r ? "active" : ""}
+              aria-current={region === r ? "page" : undefined}
+            >
+              {r === "U" ? "Upper" : "Lower"}
+            </Link>
+          ))}
+        </div>
+      )}
       {(preface.warmup.length > 0 || preface.plyo.length > 0) && (
         <section className="card rise" style={{ marginBottom: 18 }}>
           {preface.warmup.length > 0 && (
@@ -88,7 +110,10 @@ export default async function LogPage({
         </section>
       )}
       <LogForm
+        key={`${date}:${region}`}
         date={date}
+        region={region}
+        planRegions={planRegions}
         plan={plan}
         items={items}
         registry={registry}

@@ -22,3 +22,11 @@ test("day stays first, zero-padded", () => {
 test("the weekday variant is trimmed too", () => {
   assert.equal(fmtDayWeekday("2026-09-02"), "Wed 02 Sep");
 });
+
+test("a stored midnight-UTC calendar date does not shift west of UTC", () => {
+  // 2026-12-08T00:00:00Z is still the evening of the 7th in New York. The
+  // formatter is pinned to UTC so the calendar key stays 8 Dec everywhere.
+  assert.equal(fmtDay("2026-12-08T00:00:00.000Z"), "08 Dec");
+  assert.equal(fmtDay("2026-12-08"), "08 Dec");
+  assert.equal(fmtDayWeekday("2026-12-08"), "Tue 08 Dec");
+});

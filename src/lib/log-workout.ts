@@ -1,13 +1,8 @@
 import { sql } from "../db/client";
+import { resolveSessionDate } from "./calendar-date";
 import { matchExercise, type ExerciseRow } from "./exercises";
 import { formatLoad } from "./load";
 import type { LogInput } from "./types";
-
-function todayZurich(): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit",
-  }).format(new Date());
-}
 
 export interface EntryResult {
   input: LogInput["entries"][number];
@@ -26,7 +21,7 @@ export interface LogResult {
 }
 
 export async function logWorkout(input: LogInput): Promise<LogResult> {
-  const date = input.date ?? todayZurich();
+  const date = resolveSessionDate(input);
   const registry = (await sql`
     select id, canonical_name, aliases from exercise
   `) as unknown as ExerciseRow[];

@@ -1,4 +1,5 @@
 import { sql } from "../db/client";
+import { calendarDate } from "./calendar-date";
 import type { PlanItem } from "./types";
 
 export type Region = "U" | "L";
@@ -17,13 +18,13 @@ export interface PlanRow {
   stimulus: string | null;
   body: string;
   items: PlanItem[] | null;
+  created_at?: string | Date | null;
 }
 
-// Local TZ-correct "today" (mirrors log-workout.ts; kept self-contained).
+// Headless plan writes (the generator) that omit a date land on the Zurich
+// calendar day. /log does not use this — the browser sends its own date.
 function todayZurich(): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit",
-  }).format(new Date());
+  return calendarDate(new Date(), "Europe/Zurich");
 }
 
 export async function logPlan(input: PlanInput): Promise<PlanRow> {
@@ -54,8 +55,10 @@ export async function recentPlans(region: Region, limit = 4): Promise<PlanRow[]>
   `) as unknown as PlanRow[];
 }
 
-// Today's prescription for /log. Region omitted → whichever plan exists for that
-// date (there is at most one per region; prefer the most recently written).
+// One plan for a date. Region omitted → the alphabetically first region
+// (L before U) when both exist. /log does not use that fallback; it loads
+// every plan for the day and lets the user pick. Callers that want a specific
+// session pass region.
 export async function planForDate(date: string, region?: Region): Promise<PlanRow | null> {
   const [row] = await sql`
     select date, region, stimulus, body, items
@@ -66,4 +69,57 @@ export async function planForDate(date: string, region?: Region): Promise<PlanRo
     limit 1
   `;
   return (row as unknown as PlanRow) ?? null;
+}
+
+export async function plansForDate(date: string): Promise<PlanRow[]> {
+  return (await sql`
+    select date, region, stimulus, body, items, created_at
+    from plan
+    where date = ${date}
+    order by created_at desc
+  `) as unknown as PlanRow[];
+}
+
+function createdAtMs(value: string | Date | null | undefined): number {
+  if (value == null || value === "") return 0;
+  const t = value instanceof Date ? value.getTime() : Date.parse(value);
+  return Number.isNaN(t) ? 0 : t;
+}
+
+function byRecent<T extends { region: string; created_at?: string | Date | null }>(plans: readonly T[]): T[] {
+  return [...plans].sort((a, b) => {
+    const dt = createdAtMs(b.created_at) - createdAtMs(a.created_at);
+    if (dt !== 0) return dt;
+    // Same instant: L before U, matching planForDate's order by region.
+    return a.region < b.region ? -1 : a.region > b.region ? 1 : 0;
+  });
+}
+
+// Which plan /log opens. An explicit ?region= wins, including when that
+// region has no plan yet (the form stays empty on the region he asked for).
+// One plan wins. When both exist, open the region that has no session logged
+// yet; if both or neither are logged, open the most recently written.
+export function chooseLogPlan<T extends { region: string; created_at?: string | Date | null }>(
+  plans: readonly T[],
+  requested: string | undefined,
+  loggedRegions: readonly string[],
+): { plan: T | null; region: "U" | "L" } {
+  const usable = plans.filter(
+    (p): p is T & { region: "U" | "L" } => p.region === "U" || p.region === "L",
+  );
+
+  if (requested === "U" || requested === "L") {
+    return {
+      plan: usable.find((p) => p.region === requested) ?? null,
+      region: requested,
+    };
+  }
+
+  if (usable.length === 0) return { plan: null, region: "U" };
+  if (usable.length === 1) return { plan: usable[0], region: usable[0].region };
+
+  const pending = usable.filter((p) => !loggedRegions.includes(p.region));
+  const pool = pending.length === 1 ? pending : usable;
+  const plan = byRecent(pool)[0];
+  return { plan, region: plan.region };
 }
