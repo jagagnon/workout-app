@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatLoad } from "../../lib/load";
 import { Sparkline } from "../components/Sparkline";
+import { applyLatest, swapCard, topOfRange, type Card } from "../../lib/log-card";
 import type { HistoryPoint } from "../../lib/progress";
 import type { PlanRow } from "../../lib/plans";
 import type { LoadType, MetricType, PlanItem } from "../../lib/types";
@@ -17,22 +18,6 @@ export interface RegistryRow {
   region: "U" | "L" | "core" | null;
   accessory: boolean;
 }
-
-type Card = {
-  key: string;
-  block: string | null;
-  label: string | null;
-  exercise: string;
-  // The prescription, kept verbatim so the delta against what was done stays visible.
-  presc: { sets: number | null; reps: string | null; tempo: string | null; cue: string | null } | null;
-  sets: string;
-  reps: string;
-  load_type: LoadType;
-  load_value: string;   // always entered positive; assisted is negated on submit
-  metric_type: MetricType;
-  skipped: boolean;
-  note: string;
-};
 
 // Three buttons, not four. `added` and `external` are the same thing to every
 // query that reads them — the sign is what carries meaning: positive is load,
@@ -90,25 +75,26 @@ function seedLoad(i: PlanItem, last?: HistoryPoint):
 }
 
 function cardsFromPlan(items: PlanItem[], history: Record<string, HistoryPoint[]>): Card[] {
-  return items.map((i) => ({
-    key: nextKey(),
-    block: i.block ?? null,
-    label: i.label ?? null,
-    exercise: i.exercise,
-    presc: { sets: i.sets ?? null, reps: i.reps ?? null, tempo: i.tempo ?? null, cue: i.cue ?? null },
-    sets: i.sets != null ? String(i.sets) : "",
-    // Pre-fill reps with the top of the prescribed range — the number he's aiming at.
-    reps: topOfRange(i.reps) ?? "",
-    ...seedLoad(i, history[i.exercise]?.[0]),
-    metric_type: i.metric_type ?? "reps",
-    skipped: false,
-    note: "",
-  }));
-}
-
-function topOfRange(reps?: string | null): string | null {
-  const nums = reps?.match(/\d+/g);
-  return nums?.length ? nums[nums.length - 1] : null;
+  return items.map((i) => {
+    const presc = { sets: i.sets ?? null, reps: i.reps ?? null, tempo: i.tempo ?? null, cue: i.cue ?? null };
+    const load = seedLoad(i, history[i.exercise]?.[0]);
+    const metric_type = i.metric_type ?? "reps";
+    return {
+      key: nextKey(),
+      block: i.block ?? null,
+      label: i.label ?? null,
+      exercise: i.exercise,
+      presc,
+      planned: { exercise: i.exercise, presc, ...load, metric_type },
+      sets: i.sets != null ? String(i.sets) : "",
+      // Pre-fill reps with the top of the prescribed range — the number he's aiming at.
+      reps: topOfRange(i.reps) ?? "",
+      ...load,
+      metric_type,
+      skipped: false,
+      note: "",
+    };
+  });
 }
 
 function prescriptionLine(p: Card["presc"]): string | null {
@@ -155,6 +141,7 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
   const [type, setType] = useState<string>(plan?.stimulus ?? "");
   const [rpe, setRpe] = useState("");
   const [hist, setHist] = useState(history);
+  const [histStatus, setHistStatus] = useState<Record<string, "loading" | "failed" | "ok">>({});
   const [results, setResults] = useState<EntryResult[] | null>(null);
   // Set once every entry is written. The form is torn down at that point so a
   // second tap can't re-submit a session that is already in the database.
@@ -173,6 +160,30 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
   // orphaned rather than silently overriding the correction.
   const draftKey = `wa-log-draft:${date}:${region}:${fingerprint(plan?.body ?? "")}`;
 
+  // Always asks the server, even for a lift already on screen: a session logged
+  // since the page opened has to show. Returns null when the request failed.
+  const loadHistory = useCallback(async (names: string[]) => {
+    const mark = (v: "loading" | "failed" | "ok") =>
+      setHistStatus((s) => ({ ...s, ...Object.fromEntries(names.map((n) => [n, v])) }));
+    mark("loading");
+    try {
+      const res = await fetch(`/api/history?exercises=${encodeURIComponent(names.join(","))}`, { cache: "no-store" });
+      if (!res.ok) throw new Error(`history ${res.status}`);
+      const rows: Array<{ canonical_name: string; points: HistoryPoint[] }> = await res.json();
+      // Lifts with no results are missing from the response, so start each at [].
+      const fresh: Record<string, HistoryPoint[]> = {
+        ...Object.fromEntries(names.map((n) => [n, []])),
+        ...Object.fromEntries(rows.map((r) => [r.canonical_name, r.points])),
+      };
+      setHist((h) => ({ ...h, ...fresh }));
+      mark("ok");
+      return fresh;
+    } catch {
+      mark("failed"); // never block logging on it
+      return null;
+    }
+  }, []);
+
   // Draft survives a phone lock or an accidental reload mid-workout.
   useEffect(() => {
     if (restored.current) return;
@@ -181,11 +192,16 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
       const raw = localStorage.getItem(draftKey);
       if (!raw) return;
       const d = JSON.parse(raw);
-      if (d.cards?.length) setCards(d.cards);
+      if (d.cards?.length) {
+        setCards(d.cards);
+        // The page only sent history for the planned lifts, not swapped-in ones.
+        const missing = [...new Set((d.cards as Card[]).map((c) => c.exercise))].filter((n) => n && !history[n]);
+        if (missing.length) void loadHistory(missing);
+      }
       if (d.type) setType(d.type);
       if (d.rpe) setRpe(d.rpe);
     } catch { /* a corrupt draft must never block logging */ }
-  }, [draftKey]);
+  }, [draftKey, history, loadHistory]);
 
   useEffect(() => {
     if (!restored.current) return;
@@ -240,21 +256,19 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
     setRegion(v);
   }, [date, planRegions, region, router]);
 
-  // Swapping a lift re-points the history strip; the fetch is per-swap, not per-card.
-  const swapExercise = useCallback(async (key: string, name: string) => {
-    const reg = registry.find((r) => r.canonical_name === name);
-    patch(key, {
-      exercise: name,
-      load_type: reg?.default_load_type ?? "bodyweight",
-      metric_type: reg?.primary_metric ?? "reps",
-    });
-    if (hist[name]) return;
-    try {
-      const res = await fetch(`/api/history?exercises=${encodeURIComponent(name)}`);
-      const rows: Array<{ canonical_name: string; points: HistoryPoint[] }> = await res.json();
-      setHist((h) => ({ ...h, ...Object.fromEntries(rows.map((r) => [r.canonical_name, r.points])) }));
-    } catch { /* history is a nicety; never block logging on it */ }
-  }, [hist, patch, registry]);
+  const swapExercise = useCallback(async (card: Card, name: string) => {
+    const swapped = swapCard(card, name, registry.find((r) => r.canonical_name === name));
+    setCards((cs) => cs.map((c) => (c.key === card.key ? swapped : c)));
+    const fresh = await loadHistory([name]);
+    const last = (fresh ?? hist)[name]?.[0];
+    setCards((cs) => cs.map((c) => (c.key === card.key ? applyLatest(c, swapped, last) : c)));
+  }, [hist, loadHistory, registry]);
+
+  function addCard() {
+    const first = visibleExercises[0];
+    setCards((cs) => [...cs, blankCard(first?.canonical_name ?? "", first)]);
+    if (first) void loadHistory([first.canonical_name]);
+  }
 
   async function submit() {
     setBusy(true);
@@ -346,9 +360,10 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
               card={c}
               options={optionsFor(c.exercise)}
               points={hist[c.exercise] ?? []}
+              historyStatus={histStatus[c.exercise]}
               result={results?.find((r) => r.input.exercise === c.exercise)}
               onPatch={(p) => patch(c.key, p)}
-              onSwap={(name) => swapExercise(c.key, name)}
+              onSwap={(name) => swapExercise(c, name)}
               onRemove={() => setCards((cs) => cs.filter((x) => x.key !== c.key))}
             />
           ))}
@@ -359,7 +374,7 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
         <button
           type="button"
           className="log-add"
-          onClick={() => setCards((cs) => [...cs, blankCard(visibleExercises[0]?.canonical_name ?? "", visibleExercises[0])])}
+          onClick={addCard}
         >
           ＋ add exercise
         </button>
@@ -462,10 +477,11 @@ function Segmented({ value, options, onChange }: {
   );
 }
 
-function LogCard({ card: c, options, points, result, onPatch, onSwap, onRemove }: {
+function LogCard({ card: c, options, points, historyStatus, result, onPatch, onSwap, onRemove }: {
   card: Card;
   options: RegistryRow[];
   points: HistoryPoint[];
+  historyStatus?: "loading" | "failed" | "ok";
   result?: EntryResult;
   onPatch: (p: Partial<Card>) => void;
   onSwap: (name: string) => void;
@@ -584,7 +600,10 @@ function LogCard({ card: c, options, points, result, onPatch, onSwap, onRemove }
                 )}
               </>
             ) : (
-              <div className="log-hist-empty">no history yet</div>
+              <div className="log-hist-empty">
+                {historyStatus === "loading" ? "loading history…"
+                  : historyStatus === "failed" ? "couldn’t load history" : "no history yet"}
+              </div>
             )}
           </div>
         </>
