@@ -7,13 +7,12 @@ export function topOfRange(reps?: string | null): number | null {
 
 export const blankSets = (n: number): Array<number | null> => Array.from({ length: n }, () => null);
 
-// Untapped → the target → one less each tap → back to untapped. Falling short by
-// a rep or two is the common case, so it has to be the cheap one. Holds and
-// distances drop by 5, since nobody taps their way from 30s to 22s.
-export function tapSet(value: number | null, aim: number, metric: MetricType): number | null {
-  if (value == null) return aim;
-  const next = value - (metric === "reps" ? 1 : 5);
-  return next > 0 ? next : null;
+// The numbers offered for one-tap entry: mostly at or under the target, since
+// falling short is the common case, with a little room above it.
+export function setKeys(aim: number, metric: MetricType): number[] {
+  const step = metric === "reps" ? 1 : 5;
+  const first = Math.max(step, aim - 4 * step);
+  return Array.from({ length: 7 }, (_, i) => first + i * step);
 }
 
 export type SetCell = { text: string; short: boolean };

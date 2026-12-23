@@ -1,13 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { setCells, tapSet, topOfRange } from "../src/lib/set-reps";
+import { setCells, setKeys, topOfRange } from "../src/lib/set-reps";
 
-test("tapping records the target, then one less each time, then clears", () => {
-  const seen: Array<number | null> = [];
-  let v: number | null = null;
-  for (let i = 0; i < 4; i++) { v = tapSet(v, 3, "reps"); seen.push(v); }
-  assert.deepEqual(seen, [3, 2, 1, null]);
-  assert.equal(tapSet(30, 30, "seconds"), 25);
+test("keys sit around the target and never go below one step", () => {
+  assert.deepEqual(setKeys(6, "reps"), [2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(setKeys(3, "reps"), [1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(setKeys(30, "seconds"), [10, 15, 20, 25, 30, 35, 40]);
 });
 
 test("the target is the top of the range", () => {

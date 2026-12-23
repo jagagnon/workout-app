@@ -938,31 +938,36 @@ a { color: inherit; text-decoration: none; }
 }
 .log-add { width: 100%; margin-bottom: 18px; }
 
-/* Untapped sets are outlines showing the target; a tapped one fills in. Short is
-   dimmer than hit, never red: falling a rep short is information, not an error. */
+/* Slots show what's logged, keys below fill them in order. Short is dimmer than
+   hit, never red: falling a rep short is information, not an error. */
 .set-log { padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
-.set-log-head { display: flex; justify-content: space-between; align-items: center; }
+.set-log-head { display: flex; gap: 8px; align-items: center; }
 .set-log-head > span {
-  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.1em;
+  flex: 1; font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.1em;
   text-transform: uppercase; color: var(--text-faint);
 }
-.set-log-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.set-log-row { display: flex; gap: 6px; flex-wrap: wrap; }
 .set-log button {
-  min-height: 44px; min-width: 44px; padding: 0 12px;
+  min-height: 44px; min-width: 44px; padding: 0 10px;
   background: transparent; border: 1px solid var(--line-bright); border-radius: var(--radius);
   color: var(--text-dim); font-family: var(--font-mono); font-size: 12px; cursor: pointer;
-  touch-action: manipulation; /* repeated taps must not zoom the page */
+  touch-action: manipulation; /* quick taps must not zoom the page */
 }
 .set-log button:disabled { opacity: 0.35; cursor: default; }
-.set-log .set-btn {
-  flex: 0 1 56px; font-size: 14px;
-  border-style: dashed; color: var(--text-faint); font-variant-numeric: tabular-nums;
+.set-slot {
+  width: 48px; min-height: 44px; padding: 0; text-align: center;
+  background: transparent; border: 1px dashed var(--line-bright); border-radius: var(--radius);
+  color: var(--text); font-family: var(--font-mono);
+  font-size: 16px; /* 16px keeps iOS from zooming the viewport on focus */
+  font-variant-numeric: tabular-nums;
 }
-.set-log .set-btn.hit { border-style: solid; border-color: var(--accent); background: var(--accent-soft); color: var(--accent-hi); }
-.set-log .set-btn.short { border-style: solid; background: var(--surface-2); color: var(--text); }
-.set-log .set-btn.active { box-shadow: 0 0 0 2px var(--line-bright); }
-.set-log-active { font-family: var(--font-mono); font-size: 11px; color: var(--text-faint); min-width: 9ch; text-align: center; }
-.set-log .grow { flex: 1; }
+.set-slot::placeholder { color: var(--text-faint); }
+.set-slot.hit { border-style: solid; border-color: var(--accent); background: var(--accent-soft); color: var(--accent-hi); }
+.set-slot.short { border-style: solid; background: var(--surface-2); }
+.set-slot.next { border-style: solid; border-color: var(--text-dim); }
+.set-keys { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.set-log .set-keys button { min-width: 0; padding: 0; font-size: 14px; background: var(--surface-2); font-variant-numeric: tabular-nums; }
+.set-log .set-keys .aim { border-color: var(--accent); color: var(--accent); }
 .log-unmarked {
   display: flex; gap: 10px; align-items: center; justify-content: space-between;
   font-family: var(--font-mono); font-size: 12px; color: var(--text);

@@ -6,7 +6,7 @@ import { formatLoad } from "../../lib/load";
 import { Sparkline } from "../components/Sparkline";
 import { useHydrated } from "../components/useHydrated";
 import { applyLatest, doneSets, freshSets, swapCard, upgradeDraft, type Card } from "../../lib/log-card";
-import { tapSet } from "../../lib/set-reps";
+import { setKeys } from "../../lib/set-reps";
 import { SetResult } from "../components/SetResult";
 import type { HistoryPoint } from "../../lib/progress";
 import type { PlanRow } from "../../lib/plans";
@@ -555,50 +555,48 @@ function Segmented({ value, options, onChange }: {
 
 const SETS_LABEL: Record<MetricType, string> = { reps: "Reps per set", seconds: "Seconds per set", meters: "Metres per set" };
 
+// One touch per set: a number key fills the next empty set. Tapping a set itself
+// opens the keyboard, for a correction or a number the keys don't offer.
 function SetLogger({ card: c, onPatch }: { card: Card; onPatch: (p: Partial<Card>) => void }) {
-  const [active, setActive] = useState<number | null>(null);
-  const set = (i: number, v: number | null) =>
+  const put = (i: number, v: number | null) =>
     onPatch({ setReps: c.setReps.map((r, k) => (k === i ? v : r)) });
-  const current = active == null ? null : c.setReps[active] ?? null;
-  const nudge = (d: number) => {
-    if (active != null) set(active, Math.max(1, (current ?? c.aim) + d));
-  };
+  const next = c.setReps.indexOf(null);
+  const lastDone = c.setReps.findLastIndex((r) => r != null);
 
   return (
     <div className="set-log">
       <div className="set-log-head">
         <span>{SETS_LABEL[c.metric_type]}</span>
-        <button type="button" onClick={() => onPatch({ setReps: c.setReps.map((r) => r ?? c.aim) })}>
-          all hit {c.aim}
+        <button type="button" disabled={lastDone < 0} onClick={() => put(lastDone, null)}>undo</button>
+        <button
+          type="button" disabled={next < 0}
+          onClick={() => onPatch({ setReps: c.setReps.map((r) => r ?? c.aim) })}
+        >
+          all {c.aim}
         </button>
       </div>
       <div className="set-log-row">
         {c.setReps.map((r, i) => (
+          <input
+            key={i} inputMode="numeric" value={r ?? ""} placeholder="–"
+            className={`set-slot${r == null ? "" : r < c.aim ? " short" : " hit"}${i === next ? " next" : ""}`}
+            aria-label={`Set ${i + 1}`}
+            onFocus={(e) => e.target.select()}
+            onChange={(e) => put(i, Number(e.target.value.replace(/[^\d]/g, "").slice(0, 3)) || null)}
+          />
+        ))}
+        <button type="button" aria-label="add a set" onClick={() => onPatch({ setReps: [...c.setReps, null] })}>+</button>
+      </div>
+      <div className="set-keys" role="group" aria-label={next < 0 ? "All sets marked" : `Set ${next + 1} result`}>
+        {setKeys(c.aim, c.metric_type).map((n) => (
           <button
-            key={i} type="button"
-            className={`set-btn${r == null ? "" : r < c.aim ? " short" : " hit"}${active === i ? " active" : ""}`}
-            aria-label={`Set ${i + 1}: ${r ?? `not marked, target ${c.aim}`}`}
-            onClick={() => { setActive(i); set(i, tapSet(r, c.aim, c.metric_type)); }}
+            key={n} type="button" disabled={next < 0}
+            className={n === c.aim ? "aim" : undefined}
+            onClick={() => put(next, n)}
           >
-            {r ?? c.aim}
+            {n}
           </button>
         ))}
-      </div>
-      <div className="set-log-row tools">
-        <button type="button" aria-label="one less" disabled={active == null} onClick={() => nudge(-1)}>−</button>
-        <span className="set-log-active">{active == null ? "tap a set" : `set ${active + 1}`}</span>
-        <button type="button" aria-label="one more" disabled={active == null} onClick={() => nudge(1)}>+</button>
-        <span className="grow" />
-        <button
-          type="button" disabled={c.setReps.length < 2}
-          onClick={() => {
-            if (active === c.setReps.length - 1) setActive(null);
-            onPatch({ setReps: c.setReps.slice(0, -1) });
-          }}
-        >
-          − set
-        </button>
-        <button type="button" onClick={() => onPatch({ setReps: [...c.setReps, null] })}>+ set</button>
       </div>
     </div>
   );
