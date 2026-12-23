@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatLoad } from "../../lib/load";
@@ -99,15 +99,17 @@ function cardsFromPlan(items: PlanItem[], history: Record<string, HistoryPoint[]
   });
 }
 
-function prescriptionLine(p: Card["presc"]): string | null {
-  if (!p) return null;
-  const bits: string[] = [];
-  if (p.sets != null && p.reps) bits.push(`${p.sets} × ${p.reps}`);
-  else if (p.sets != null) bits.push(`${p.sets} sets`);
-  else if (p.reps) bits.push(p.reps);
-  if (p.tempo) bits.push(`@ ${p.tempo}`);
-  return bits.length ? bits.join(" ") : null;
+// The generator's block letters, in the words he uses for them.
+function blockName(block: string | null, region: "U" | "L"): string {
+  if (!block) return "Extra";
+  const names: Record<string, string> = { S: "Skill", P: "Primary", B: region === "U" ? "Superset" : "Main", C: "Accessory", F: "Core" };
+  return names[block.toUpperCase()] ?? `Block ${block}`;
 }
+
+const setCount = (cs: Card[]) => {
+  const live = cs.filter((c) => !c.skipped);
+  return { done: live.reduce((n, c) => n + doneSets(c).length, 0), all: live.reduce((n, c) => n + c.setReps.length, 0) };
+};
 
 function signedLoad(c: Card): number | null {
   if (c.load_type === "bodyweight" || c.load_value === "") return null;
@@ -153,13 +155,15 @@ async function fetchHistory(names: string[]): Promise<Record<string, HistoryPoin
   }
 }
 
-export function LogForm({ date, region: initialRegion, planRegions = [], plan, items, registry, history }: {
+export function LogForm({ date, region: initialRegion, planRegions = [], plan, items, prep = [], registry, history }: {
   date: string;
   region: "U" | "L";
   // Regions that have a plan on this date. Picking one reloads that plan's items.
   planRegions?: Array<"U" | "L">;
   plan: PlanRow | null;
   items: PlanItem[];
+  // Read, not logged: warm-up and plyo.
+  prep?: Array<{ title: string; lines: string[] }>;
   registry: RegistryRow[];
   history: Record<string, HistoryPoint[]>;
 }) {
@@ -178,9 +182,13 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
   const [askUnmarked, setAskUnmarked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [needsPasscode, setNeedsPasscode] = useState(false);
-  // The footer is sticky, so it must stay thumb-sized: RPE and the submit button
-  // are always up; the rest of the session fields expand on demand.
+  // Region and stimulus rarely change, so they expand on demand.
   const [showSession, setShowSession] = useState(false);
+  const [tab, setTab] = useState<string | null>(null);
+  // The lift he opened by hand; otherwise the first one with sets to do is open.
+  const [picked, setPicked] = useState<string | null>(null);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const tabsRef = useRef<HTMLElement>(null);
   const [passcode, setPasscode] = useState("");
   const hydrated = useHydrated();
   const [restored, setRestored] = useState(false);
@@ -216,7 +224,11 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
     setRestored(true);
     const d = readDraft(draftKey);
     if (d?.cards?.length) {
-      setCards(d.cards.map(upgradeDraft));
+      const draft = d.cards.map(upgradeDraft);
+      setCards(draft);
+      // Reopening mid-workout lands on the first block with sets still to do.
+      const open = draft.find((c) => !c.skipped && c.setReps.includes(null));
+      if (open) setTab(open.block ?? EXTRA);
       // The page only sent history for the planned lifts, not swapped-in ones.
       const missing = [...new Set(d.cards.map((c) => c.exercise))].filter((n) => n && !history[n]);
       if (missing.length) {
@@ -295,10 +307,58 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
     setCards((cs) => cs.map((c) => (c.key === card.key ? applyLatest(c, swapped, last) : c)));
   }, [hist, loadHistory, registry]);
 
+  const sections = useMemo(() => {
+    const out: Section[] = prep.length ? [{ key: PREP, name: prep[0].title, block: null, cards: [] }] : [];
+    for (const c of cards) {
+      const key = c.block ?? EXTRA;
+      const s = out.find((x) => x.key === key);
+      if (s) s.cards.push(c);
+      else out.push({ key, name: blockName(c.block, region), block: c.block, cards: [c] });
+    }
+    // Nothing planned still needs somewhere to add the first lift.
+    if (!cards.length) out.push({ key: EXTRA, name: "Exercises", block: null, cards: [] });
+    return out;
+  }, [cards, prep, region]);
+  const found = sections.findIndex((s) => s.key === tab);
+  // Opens on the first lifts; the warm-up is a tab away.
+  const at = found >= 0 ? found : Math.min(prep.length ? 1 : 0, sections.length - 1);
+  const active = sections[at];
+
+  // A pair stays open, because he alternates between them. From three up, one is open
+  // and the rest are rows, so the whole block fits on a screen.
+  const openKey = active.cards.find((c) => c.key === picked)?.key
+    ?? active.cards.find((c) => !c.skipped && c.setReps.includes(null))?.key;
+  const isOpen = (c: Card) => active.cards.length <= 2 || c.key === openKey;
+
+  function goTo(i: number) {
+    if (!sections[i]) return;
+    setTab(sections[i].key);
+    setPicked(null);
+    setAskUnmarked(false);
+    window.scrollTo({ top: 0 });
+  }
+
+  useEffect(() => {
+    const bar = tabsRef.current, el = bar?.children[at] as HTMLElement | undefined;
+    if (bar && el) bar.scrollLeft = el.offsetLeft - (bar.clientWidth - el.offsetWidth) / 2;
+  }, [at]);
+
+  function onTouchEnd(e: React.TouchEvent) {
+    const from = swipe.current, t = e.changedTouches[0];
+    swipe.current = null;
+    if (!from) return;
+    const dx = t.clientX - from.x, dy = t.clientY - from.y;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) goTo(at + (dx < 0 ? 1 : -1));
+  }
+
   function addCard() {
     const first = visibleExercises[0];
-    const card = blankCard(first?.canonical_name ?? "", first);
-    setCards((cs) => [...cs, card]);
+    const card = { ...blankCard(first?.canonical_name ?? "", first), block: active.block };
+    setCards((cs) => {
+      const end = cs.findLastIndex((c) => c.block === card.block) + 1;
+      return end ? [...cs.slice(0, end), card, ...cs.slice(end)] : [...cs, card];
+    });
+    setPicked(card.key);
     if (!first) return;
     void loadHistory([first.canonical_name]).then((fresh) => {
       const last = fresh?.[first.canonical_name]?.[0];
@@ -378,16 +438,6 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
     setError(res.status === 429 ? `locked out — retry in ${j.retry_after_minutes ?? 15} min` : "wrong passcode");
   }
 
-  const blocks = useMemo(() => {
-    const out: Array<{ block: string | null; cards: Card[] }> = [];
-    for (const c of cards) {
-      const last = out[out.length - 1];
-      if (last && last.block === c.block) last.cards.push(c);
-      else out.push({ block: c.block, cards: [c] });
-    }
-    return out;
-  }, [cards]);
-
   return (
     <>
       {!plan && (
@@ -404,33 +454,67 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
         </section>
       )}
 
-      {!logged && blocks.map((b, bi) => (
-        <section key={`${b.block ?? "x"}-${bi}`}>
-          {b.block && <div className="log-block-title">Block {b.block}</div>}
-          {b.cards.map((c) => (
-            <LogCard
-              key={c.key}
-              card={c}
-              options={optionsFor(c.exercise)}
-              points={hist[c.exercise] ?? []}
-              historyStatus={histStatus[c.exercise]}
-              result={results?.find((r) => r.input.exercise === c.exercise)}
-              onPatch={(p) => patch(c.key, p)}
-              onSwap={(name) => swapExercise(c, name)}
-              onRemove={() => setCards((cs) => cs.filter((x) => x.key !== c.key))}
-            />
-          ))}
-        </section>
-      ))}
-
       {!logged && (
-        <button
-          type="button"
-          className="log-add"
-          onClick={addCard}
+        <div
+          // The first few pixels belong to the phone's own back swipe.
+          onTouchStart={(e) => {
+            const t = e.touches[0];
+            swipe.current = e.touches.length === 1 && t.clientX > 24 ? { x: t.clientX, y: t.clientY } : null;
+          }}
+          onTouchEnd={onTouchEnd}
         >
-          ＋ add exercise
-        </button>
+          {sections.length > 1 && (
+            <nav className="log-tabs" aria-label="Sections" ref={tabsRef} onTouchStart={(e) => e.stopPropagation()}>
+              {sections.map((s, i) => {
+                const n = setCount(s.cards);
+                const done = s.cards.length > 0 && n.done === n.all;
+                return (
+                  <button key={s.key} type="button" aria-current={i === at || undefined} className={done ? "done" : ""} onClick={() => goTo(i)}>
+                    {s.name}
+                    <small>{!s.cards.length ? "Read" : done ? "Done" : `${n.done} of ${n.all}`}</small>
+                  </button>
+                );
+              })}
+            </nav>
+          )}
+
+          <section className="log-group" aria-label={active.name}>
+            {active.key === PREP && (
+              <div className="log-prep">
+                {prep.map((p) => (
+                  <div key={p.title}>
+                    <h2>{p.title}</h2>
+                    <ul>{p.lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
+                  </div>
+                ))}
+              </div>
+            )}
+            {active.cards.map((c) => (
+              <LogCard
+                key={c.key}
+                card={c}
+                options={optionsFor(c.exercise)}
+                points={hist[c.exercise] ?? []}
+                historyStatus={histStatus[c.exercise]}
+                result={results?.find((r) => r.input.exercise === c.exercise)}
+                open={isOpen(c)}
+                onOpen={() => setPicked(c.key)}
+                onPatch={(p) => {
+                  patch(c.key, p);
+                  // Finished or skipped: hand over to the next lift.
+                  if (p.skipped || (p.setReps && !p.setReps.includes(null))) setPicked(null);
+                }}
+                onSwap={(name) => swapExercise(c, name)}
+                onRemove={() => setCards((cs) => cs.filter((x) => x.key !== c.key))}
+              />
+            ))}
+          </section>
+
+          {at < sections.length - 1 && (
+            <button type="button" className="log-next" onClick={() => goTo(at + 1)}>Next: {sections[at + 1].name}</button>
+          )}
+          {active.key !== PREP && <button type="button" className="log-add" onClick={addCard}>Add exercise</button>}
+        </div>
       )}
 
       {results && (
@@ -465,7 +549,7 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
         </section>
       )}
 
-      {!logged && (
+      {!logged && at === sections.length - 1 && (
       <div className="log-footer">
         {showSession && (
           <>
@@ -552,6 +636,10 @@ function Segmented({ value, options, onChange }: {
   );
 }
 
+type Section = { key: string; name: string; block: string | null; cards: Card[] };
+const PREP = "prep";
+const EXTRA = "extra";
+
 const UNIT: Record<MetricType, string> = { reps: "", seconds: "s", meters: "m" };
 
 // One set at a time, one touch each: the target is the big button because it's the
@@ -580,20 +668,20 @@ function SetLogger({ card: c, onPatch }: { card: Card; onPatch: (p: Partial<Card
             aria-label={`Set ${i + 1}: ${r == null ? "not logged" : `${r}${unit}`}`}
             onClick={() => { setPicked(picked === i ? null : i); setTyped(null); }}
           >
-            {r ?? "·"}
+            {r}
           </button>
         ))}
-        {picked != null && c.setReps[picked] != null && (
-          <button type="button" className="clear" onClick={() => put(null)}>clear</button>
-        )}
       </div>
       {at >= 0 && (typed == null ? (
         <div className="set-pick">
-          <button type="button" className="main" onClick={() => put(c.aim)}>Set {at + 1}: got {c.aim}{unit}</button>
+          <button type="button" className="main" aria-label={`Set ${at + 1}: got ${c.aim}${unit}`} onClick={() => put(c.aim)}>Got {c.aim}{unit}</button>
           {shortfalls(c.aim, c.metric_type).map((n) => (
             <button key={n} type="button" aria-label={`Set ${at + 1}: ${n}${unit}`} onClick={() => put(n)}>{n}</button>
           ))}
           <button type="button" aria-label="Another number" onClick={() => setTyped("")}>…</button>
+          {picked != null && c.setReps[picked] != null && (
+            <button type="button" className="clear" onClick={() => put(null)}>Clear</button>
+          )}
         </div>
       ) : (
         <form
@@ -611,10 +699,10 @@ function SetLogger({ card: c, onPatch }: { card: Card; onPatch: (p: Partial<Card
   );
 }
 
-const HISTORY_ROWS = 3;
-
-function LogCard({ card: c, options, points, historyStatus, result, onPatch, onSwap, onRemove }: {
+function LogCard({ card: c, open, onOpen, options, points, historyStatus, result, onPatch, onSwap, onRemove }: {
   card: Card;
+  open: boolean;
+  onOpen: () => void;
   options: RegistryRow[];
   points: HistoryPoint[];
   historyStatus?: "loading" | "failed" | "ok";
@@ -625,43 +713,63 @@ function LogCard({ card: c, options, points, historyStatus, result, onPatch, onS
 }) {
   const [showNote, setShowNote] = useState(false);
   const [showLoad, setShowLoad] = useState(false);
-  const [allHistory, setAllHistory] = useState(false);
-  const presc = prescriptionLine(c.presc);
+  const [showHistory, setShowHistory] = useState(false);
   const noLoad = c.load_type !== "bodyweight" && c.load_value === "";
-  const shown = allHistory ? points : points.slice(0, HISTORY_ROWS);
+  const p = c.presc;
+  const timed = c.metric_type !== "reps";
+  const reps = p?.reps && timed && /\d$/.test(p.reps) ? `${p.reps}${UNIT[c.metric_type]}` : p?.reps;
+  const last = points[0];
+  const load = noLoad ? "Add kg" : formatLoad(c.load_type, signedLoad(c), "kg");
+  const target = p?.sets != null && reps ? `${p.sets} × ${reps}` : reps ?? (p?.sets != null ? `${p.sets} sets` : null);
+
+  if (!open) {
+    const done = doneSets(c);
+    return (
+      <div className="log-card row">
+        <button type="button" className="log-row" onClick={onOpen}>
+          <span className="log-row-name">{c.exercise || "Pick a lift"}</span>
+          <span className="log-row-done">
+            {c.skipped ? "Skipped" : done.length ? done.join(" ") : `0 of ${c.setReps.length}`}
+          </span>
+          <span className="log-row-aim">
+            {target && <b>{target}</b>}{p?.tempo && <b>{p.tempo}</b>}<b>{load}</b>
+          </span>
+        </button>
+        {result && !result.written && <div className="log-error">Not matched. Tap to fix.</div>}
+      </div>
+    );
+  }
 
   return (
     <div className={`log-card${c.skipped ? " skipped" : ""}`}>
-      <div className="log-card-head">
-        {c.label && <span className="log-slot">{c.label}</span>}
-        {/* The native picker sits invisibly over the name, so the name can read as
-            text and still open the phone's own list. */}
-        <span className="log-name">
-          <span aria-hidden>{c.exercise || "Pick a lift"}<i>▾</i></span>
-          <select aria-label="Exercise" value={c.exercise} onChange={(e) => onSwap(e.target.value)}>
-            {!c.exercise && <option value="">— pick a lift —</option>}
-            {options.map((r) => <option key={r.id} value={r.canonical_name}>{r.canonical_name}</option>)}
-          </select>
-        </span>
-        {!c.skipped && (
-          <button
-            type="button" className={`log-load${noLoad ? " missing" : ""}`} aria-expanded={showLoad}
-            onClick={() => setShowLoad((v) => !v)}
-          >
-            {noLoad ? (c.load_type === "assisted" ? "add assist" : "add kg") : formatLoad(c.load_type, signedLoad(c), "kg")}
-          </button>
-        )}
+      {/* The native picker sits invisibly over the name, so the name can read as
+          text and still open the phone's own list. */}
+      <div className="log-name">
+        <span aria-hidden>{c.exercise || "Pick a lift"}</span>
+        <i aria-hidden>Swap</i>
+        <select aria-label="Exercise" value={c.exercise} onChange={(e) => onSwap(e.target.value)}>
+          {!c.exercise && <option value="">— pick a lift —</option>}
+          {options.map((r) => <option key={r.id} value={r.canonical_name}>{r.canonical_name}</option>)}
+        </select>
       </div>
-
-      {(presc || c.presc?.cue) && (
-        <div className="log-target">
-          {presc && <span>Target {presc}</span>}
-          {c.presc?.cue && <span className="cue">{c.presc.cue}</span>}
-        </div>
-      )}
 
       {!c.skipped && (
         <>
+          <div className="log-aim">
+            {(p?.sets != null || reps) && (
+              <div>
+                <strong>{p?.sets != null && reps ? target : reps ?? p?.sets}</strong>
+                <span>{[p?.sets != null && "sets", reps && (c.metric_type === "reps" ? "reps" : c.metric_type === "seconds" ? "time" : "distance")].filter(Boolean).join(" × ")}</span>
+              </div>
+            )}
+            {p?.tempo && <div><strong>{p.tempo}</strong><span>tempo</span></div>}
+            <button type="button" className={noLoad ? "missing" : ""} aria-expanded={showLoad} onClick={() => setShowLoad((v) => !v)}>
+              <strong>{load}</strong>
+              <span>{c.load_type === "assisted" ? "assist" : "load"}</span>
+            </button>
+          </div>
+          {p?.cue && <p className="log-cue">{p.cue}</p>}
+
           {showLoad && (
             <div className="log-fields">
               <Segmented
@@ -692,34 +800,45 @@ function LogCard({ card: c, options, points, historyStatus, result, onPatch, onS
             />
           )}
 
-          <div className="log-hist">
-            {points.length ? (
-              <>
-                <div className="log-hist-rows">
-                  {shown.map((p, i) => (
-                    <div key={i} className="log-hist-row">
-                      <span>{fmtDate(p.date)}</span>
-                      <span>{formatLoad(p.load_type as LoadType, p.load_value, "kg")}</span>
-                      <SetResult
-                        setReps={p.set_reps} targetSets={p.target_sets} targetReps={p.target_reps}
-                        sets={p.sets} metric={p.metric_value} metricType={p.metric_type} showTarget={false}
-                      />
-                    </div>
-                  ))}
-                </div>
-                {shown.some((p) => !p.set_reps?.length) && (
-                  <div className="log-hist-note">* sets not recorded one by one</div>
-                )}
-                {/* Only for the lift the plan prescribed: a swapped-in lift shows numbers, not old notes. */}
-                {c.planned?.exercise === c.exercise && points[0]?.notes && <div className="log-hist-note">{points[0].notes}</div>}
-              </>
-            ) : (
-              <div className="log-hist-empty">
-                {historyStatus === "loading" ? "loading history…"
-                  : historyStatus === "failed" ? "couldn’t load history" : "no history yet"}
+          {last ? (
+            <button type="button" className="log-last" aria-expanded={showHistory} onClick={() => setShowHistory((v) => !v)}>
+              <span>
+                Last time{" "}
+                <SetResult
+                  setReps={last.set_reps} targetSets={last.target_sets} targetReps={last.target_reps}
+                  sets={last.sets} metric={last.metric_value} metricType={last.metric_type} showTarget={false}
+                />{" "}
+                at {formatLoad(last.load_type as LoadType, last.load_value, "kg")}
+              </span>
+              <span>{showHistory ? "Hide" : "History"}</span>
+            </button>
+          ) : (
+            <p className="log-last">
+              {historyStatus === "loading" ? "Loading history…"
+                : historyStatus === "failed" ? "Couldn’t load history" : "No history yet"}
+            </p>
+          )}
+          {showHistory && last && (
+            <div className="log-hist">
+              <div className="log-hist-rows">
+                {points.map((h, i) => (
+                  <div key={i} className="log-hist-row">
+                    <span>{fmtDate(h.date)}</span>
+                    <span>{formatLoad(h.load_type as LoadType, h.load_value, "kg")}</span>
+                    <SetResult
+                      setReps={h.set_reps} targetSets={h.target_sets} targetReps={h.target_reps}
+                      sets={h.sets} metric={h.metric_value} metricType={h.metric_type} showTarget={false}
+                    />
+                  </div>
+                ))}
               </div>
-            )}
-          </div>
+              {points.some((h) => !h.set_reps?.length) && (
+                <div className="log-hist-note">* sets not recorded one by one</div>
+              )}
+              {/* Only for the lift the plan prescribed: a swapped-in lift shows numbers, not old notes. */}
+              {c.planned?.exercise === c.exercise && last.notes && <div className="log-hist-note">{last.notes}</div>}
+            </div>
+          )}
         </>
       )}
 
@@ -730,9 +849,6 @@ function LogCard({ card: c, options, points, historyStatus, result, onPatch, onS
           <>
             <button type="button" onClick={() => onPatch({ setReps: [...c.setReps, null] })}>Add set</button>
             {!showNote && !c.note && <button type="button" onClick={() => setShowNote(true)}>Note</button>}
-            {points.length > HISTORY_ROWS && (
-              <button type="button" onClick={() => setAllHistory((v) => !v)}>{allHistory ? "Less history" : "More history"}</button>
-            )}
             {c.presc
               ? <button type="button" className="end" onClick={() => onPatch({ skipped: true })}>Skip</button>
               : <button type="button" className="end" onClick={onRemove}>Remove</button>}

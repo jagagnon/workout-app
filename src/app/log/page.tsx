@@ -74,7 +74,7 @@ export default async function LogPage({
         <div>
           <Link href="/" className="back">&larr; Dashboard</Link>
           <div className="kicker">{fmtDay(date)}</div>
-          <h1 className="wordmark" style={{ fontSize: "clamp(28px, 6vw, 44px)" }}>Log</h1>
+          <h1>{region === "U" ? "Upper" : "Lower"}{plan?.stimulus ? `, ${plan.stimulus}` : ""}</h1>
         </div>
       </header>
       {planRegions.length > 1 && (
@@ -91,24 +91,6 @@ export default async function LogPage({
           ))}
         </div>
       )}
-      {(preface.warmup.length > 0 || preface.plyo.length > 0) && (
-        <section className="card rise" style={{ marginBottom: 18 }}>
-          {preface.warmup.length > 0 && (
-            <>
-              <div className="card-title">Warm-up</div>
-              <p className="log-plan-body">{preface.warmup.join(" · ")}</p>
-            </>
-          )}
-          {preface.plyo.length > 0 && (
-            <>
-              <div className="card-title" style={preface.warmup.length ? { marginTop: 14 } : undefined}>
-                {plan?.region === "U" ? "Skill" : "Plyo"}
-              </div>
-              <p className="log-plan-body">{preface.plyo.join(" · ")}</p>
-            </>
-          )}
-        </section>
-      )}
       <LogForm
         key={`${date}:${region}`}
         date={date}
@@ -116,6 +98,10 @@ export default async function LogPage({
         planRegions={planRegions}
         plan={plan}
         items={items}
+        prep={[
+          { title: "Warm-up", lines: preface.warmup },
+          { title: plan?.region === "U" ? "Skill" : "Plyo", lines: preface.plyo },
+        ].filter((p) => p.lines.length)}
         registry={registry}
         history={Object.fromEntries(history.map((h) => [h.canonical_name, h.points]))}
       />
