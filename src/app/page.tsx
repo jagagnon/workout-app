@@ -6,6 +6,7 @@ import { WorkoutCalendar } from "./components/WorkoutCalendar";
 import { LocalRoadmapGates } from "./components/LocalRoadmapGates";
 import { TodaysUpperWarmup } from "./components/TodaysUpperWarmup";
 import { fmtDay } from "../lib/date-format";
+import { countdown } from "../lib/countdown";
 
 export const dynamic = "force-dynamic";
 
@@ -31,9 +32,7 @@ export default async function Home() {
   const last = ladder.length ? ladder[ladder.length - 1] : null;
   const currentKg = last ? last.kg : null;
 
-  const days = Math.max(0, Math.ceil((GOAL.getTime() - Date.now()) / 86_400_000));
-  const elapsed = Math.min(1, Math.max(0,
-    (Date.now() - PROGRAM_START.getTime()) / (GOAL.getTime() - PROGRAM_START.getTime())));
+  const { days, elapsed } = countdown(PROGRAM_START, GOAL);
 
   const assistSub =
     currentKg == null ? "no data yet"

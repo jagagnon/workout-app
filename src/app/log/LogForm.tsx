@@ -1,8 +1,10 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatLoad } from "../../lib/load";
 import { Sparkline } from "../components/Sparkline";
+import { useHydrated } from "../components/useHydrated";
 import { applyLatest, swapCard, topOfRange, type Card } from "../../lib/log-card";
 import type { HistoryPoint } from "../../lib/progress";
 import type { PlanRow } from "../../lib/plans";
@@ -125,6 +127,32 @@ type EntryResult = {
   candidates?: string[];
 };
 
+type Draft = { cards?: Card[]; type?: string; rpe?: string };
+
+function readDraft(key: string): Draft | null {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? "null");
+  } catch {
+    return null; // a corrupt draft must never block logging
+  }
+}
+
+// Every lift asked for is in the result; null when the request failed.
+async function fetchHistory(names: string[]): Promise<Record<string, HistoryPoint[]> | null> {
+  try {
+    const res = await fetch(`/api/history?exercises=${encodeURIComponent(names.join(","))}`, { cache: "no-store" });
+    if (!res.ok) return null;
+    const rows: Array<{ canonical_name: string; points: HistoryPoint[] }> = await res.json();
+    // Lifts with no results are missing from the response, so start each at [].
+    return {
+      ...Object.fromEntries(names.map((n) => [n, []])),
+      ...Object.fromEntries(rows.map((r) => [r.canonical_name, r.points])),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function LogForm({ date, region: initialRegion, planRegions = [], plan, items, registry, history }: {
   date: string;
   region: "U" | "L";
@@ -153,65 +181,67 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
   // are always up; the rest of the session fields expand on demand.
   const [showSession, setShowSession] = useState(false);
   const [passcode, setPasscode] = useState("");
-  const restored = useRef(false);
+  const hydrated = useHydrated();
+  const [restored, setRestored] = useState(false);
+  // Lifts in the restored draft that the page sent no history for.
+  const [draftLifts, setDraftLifts] = useState<string[]>([]);
 
   // Keying on the plan's own content means a corrected plan (a re-push with a
   // different body) gets a fresh key automatically — the old draft is simply
   // orphaned rather than silently overriding the correction.
   const draftKey = `wa-log-draft:${date}:${region}:${fingerprint(plan?.body ?? "")}`;
 
+  const markHistory = useCallback((names: string[], v: "loading" | "failed" | "ok") => {
+    setHistStatus((s) => ({ ...s, ...Object.fromEntries(names.map((n) => [n, v])) }));
+  }, []);
+
+  const storeHistory = useCallback((names: string[], fresh: Record<string, HistoryPoint[]> | null) => {
+    if (fresh) setHist((h) => ({ ...h, ...fresh }));
+    markHistory(names, fresh ? "ok" : "failed"); // never block logging on it
+  }, [markHistory]);
+
   // Always asks the server, even for a lift already on screen: a session logged
   // since the page opened has to show. Returns null when the request failed.
   const loadHistory = useCallback(async (names: string[]) => {
-    const mark = (v: "loading" | "failed" | "ok") =>
-      setHistStatus((s) => ({ ...s, ...Object.fromEntries(names.map((n) => [n, v])) }));
-    mark("loading");
-    try {
-      const res = await fetch(`/api/history?exercises=${encodeURIComponent(names.join(","))}`, { cache: "no-store" });
-      if (!res.ok) throw new Error(`history ${res.status}`);
-      const rows: Array<{ canonical_name: string; points: HistoryPoint[] }> = await res.json();
-      // Lifts with no results are missing from the response, so start each at [].
-      const fresh: Record<string, HistoryPoint[]> = {
-        ...Object.fromEntries(names.map((n) => [n, []])),
-        ...Object.fromEntries(rows.map((r) => [r.canonical_name, r.points])),
-      };
-      setHist((h) => ({ ...h, ...fresh }));
-      mark("ok");
-      return fresh;
-    } catch {
-      mark("failed"); // never block logging on it
-      return null;
-    }
-  }, []);
+    markHistory(names, "loading");
+    const fresh = await fetchHistory(names);
+    storeHistory(names, fresh);
+    return fresh;
+  }, [markHistory, storeHistory]);
 
-  // Draft survives a phone lock or an accidental reload mid-workout.
-  useEffect(() => {
-    if (restored.current) return;
-    restored.current = true;
-    try {
-      const raw = localStorage.getItem(draftKey);
-      if (!raw) return;
-      const d = JSON.parse(raw);
-      if (d.cards?.length) {
-        setCards(d.cards);
-        // The page only sent history for the planned lifts, not swapped-in ones.
-        const missing = [...new Set((d.cards as Card[]).map((c) => c.exercise))].filter((n) => n && !history[n]);
-        if (missing.length) void loadHistory(missing);
+  // Draft survives a phone lock or an accidental reload mid-workout. The server
+  // can't see it, so hydration renders the plan and the draft goes in right after.
+  if (hydrated && !restored) {
+    setRestored(true);
+    const d = readDraft(draftKey);
+    if (d?.cards?.length) {
+      setCards(d.cards);
+      // The page only sent history for the planned lifts, not swapped-in ones.
+      const missing = [...new Set(d.cards.map((c) => c.exercise))].filter((n) => n && !history[n]);
+      if (missing.length) {
+        markHistory(missing, "loading");
+        setDraftLifts(missing);
       }
-      if (d.type) setType(d.type);
-      if (d.rpe) setRpe(d.rpe);
-    } catch { /* a corrupt draft must never block logging */ }
-  }, [draftKey, history, loadHistory]);
+    }
+    if (d?.type) setType(d.type);
+    if (d?.rpe) setRpe(d.rpe);
+  }
 
   useEffect(() => {
-    if (!restored.current) return;
+    if (!draftLifts.length) return;
+    void fetchHistory(draftLifts).then((fresh) => storeHistory(draftLifts, fresh));
+  }, [draftLifts, storeHistory]);
+
+  useEffect(() => {
+    // Until the draft has been read, saving would overwrite it with the plan.
+    if (!restored) return;
     // Clearing the form after a successful log would otherwise persist an empty
     // draft, and a reload would come back blank instead of re-rendering the plan.
     if (logged) return;
     try {
       localStorage.setItem(draftKey, JSON.stringify({ cards, type, rpe }));
     } catch { /* private mode / quota — not worth failing over */ }
-  }, [draftKey, cards, type, rpe, logged]);
+  }, [draftKey, cards, type, rpe, logged, restored]);
 
   // Flat and alphabetical, not grouped by family — the dropdown is easier to
   // scan when it's a straight list. Filtered to today's day (region) plus
@@ -395,7 +425,14 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
           {logged && (
             <div className="log-done">
               <span>Saved. The form is cleared so this session can&rsquo;t be logged twice.</span>
-              <a className="log-done-link" href="/">Dashboard &rarr;</a>
+              {/* A full load, not a client-side one: that would keep this page cached,
+                  and Back would show history without the session just logged. */}
+              <Link
+                className="log-done-link" href="/"
+                onNavigate={(e) => { e.preventDefault(); window.location.assign("/"); }}
+              >
+                Dashboard &rarr;
+              </Link>
             </div>
           )}
         </section>
