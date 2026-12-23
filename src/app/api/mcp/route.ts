@@ -39,15 +39,17 @@ const planItemSchema = z.object({
 
 const mcpHandler = createMcpHandler(
   (server) => {
-    server.tool(
+    server.registerTool(
       "log_workout",
-      "Log a training session's best-set-per-exercise actuals.",
       {
-        date: z.string().optional(),
-        region: z.enum(["U", "L"]).optional(),
-        type: z.enum(["Strength", "Hypertrophy", "Volume"]).optional(),
-        rpe: z.number().optional(),
-        entries: z.array(entrySchema),
+        description: "Log a training session's best-set-per-exercise actuals.",
+        inputSchema: z.object({
+          date: z.string().optional(),
+          region: z.enum(["U", "L"]).optional(),
+          type: z.enum(["Strength", "Hypertrophy", "Volume"]).optional(),
+          rpe: z.number().optional(),
+          entries: z.array(entrySchema),
+        }),
       },
       async (args) => {
         const res = await logWorkout(args);
@@ -60,23 +62,25 @@ const mcpHandler = createMcpHandler(
       },
     );
 
-    server.tool(
+    server.registerTool(
       "add_exercise",
-      "Create a new canonical exercise. Only call this after the user confirms the exercise is genuinely new — not a typo or variant of one that already exists. Returns a collision error if the name (or an alias) already exists, and a warning if it merely resembles an existing exercise.",
       {
-        canonical_name: z.string(),
-        aliases: z.array(z.string()).optional(),
-        primary_metric: z.enum(["reps", "seconds", "meters"]).optional(),
-        default_load_type: z.enum(["added", "assisted", "external", "bodyweight"]).optional(),
-        family: z.string().optional().describe(
-          "Movement-variant group for the PR board (e.g. 'Row', 'Push-up', 'Pull-up', 'Dip') — only set if this is a variation of an existing tracked movement pattern, so it visually clusters with the others.",
-        ),
-        region: z.enum(["U", "L", "core"]).optional().describe(
-          "Which day's /log dropdown this shows up in — 'U' (Upper), 'L' (Lower), or 'core' to appear on both. Leave unset only if genuinely unclear; an unset exercise still shows on every day as a fallback.",
-        ),
-        accessory: z.boolean().optional().describe(
-          "True for filler/warmup movements (e.g. plyometrics) that shouldn't clutter the /log dropdown — they're tracked in history but never offered as a pick. Defaults false.",
-        ),
+        description: "Create a new canonical exercise. Only call this after the user confirms the exercise is genuinely new — not a typo or variant of one that already exists. Returns a collision error if the name (or an alias) already exists, and a warning if it merely resembles an existing exercise.",
+        inputSchema: z.object({
+          canonical_name: z.string(),
+          aliases: z.array(z.string()).optional(),
+          primary_metric: z.enum(["reps", "seconds", "meters"]).optional(),
+          default_load_type: z.enum(["added", "assisted", "external", "bodyweight"]).optional(),
+          family: z.string().optional().describe(
+            "Movement-variant group for the PR board (e.g. 'Row', 'Push-up', 'Pull-up', 'Dip') — only set if this is a variation of an existing tracked movement pattern, so it visually clusters with the others.",
+          ),
+          region: z.enum(["U", "L", "core"]).optional().describe(
+            "Which day's /log dropdown this shows up in — 'U' (Upper), 'L' (Lower), or 'core' to appear on both. Leave unset only if genuinely unclear; an unset exercise still shows on every day as a fallback.",
+          ),
+          accessory: z.boolean().optional().describe(
+            "True for filler/warmup movements (e.g. plyometrics) that shouldn't clutter the /log dropdown — they're tracked in history but never offered as a pick. Defaults false.",
+          ),
+        }),
       },
       async (args) => {
         const res = await addExercise(args);
@@ -87,10 +91,12 @@ const mcpHandler = createMcpHandler(
       },
     );
 
-    server.tool(
+    server.registerTool(
       "delete_exercise",
-      "Permanently delete a canonical exercise and all its logged entries — e.g. to remove a duplicate created by a mis-matched log (two names for the same movement). Matches by exact canonical name or alias only, never fuzzy. This is destructive and cannot be undone; confirm with the user before calling, especially if entries_removed would be > 0.",
-      { canonical_name: z.string() },
+      {
+        description: "Permanently delete a canonical exercise and all its logged entries — e.g. to remove a duplicate created by a mis-matched log (two names for the same movement). Matches by exact canonical name or alias only, never fuzzy. This is destructive and cannot be undone; confirm with the user before calling, especially if entries_removed would be > 0.",
+        inputSchema: z.object({ canonical_name: z.string() }),
+      },
       async ({ canonical_name }) => {
         const res = await deleteExercise(canonical_name);
         const text = res.deleted
@@ -100,10 +106,12 @@ const mcpHandler = createMcpHandler(
       },
     );
 
-    server.tool(
+    server.registerTool(
       "delete_entry",
-      "Delete a single logged entry — one exercise's result within one session — without touching the canonical exercise or its other history. Use this instead of delete_exercise to undo a single mis-matched log (e.g. a session got logged under the wrong exercise) while keeping the rest of that exercise's history intact. Matches by exact canonical name or alias only, never fuzzy. Destructive and cannot be undone; confirm with the user before calling.",
-      { date: z.string(), exercise: z.string(), region: z.enum(["U", "L"]).optional() },
+      {
+        description: "Delete a single logged entry — one exercise's result within one session — without touching the canonical exercise or its other history. Use this instead of delete_exercise to undo a single mis-matched log (e.g. a session got logged under the wrong exercise) while keeping the rest of that exercise's history intact. Matches by exact canonical name or alias only, never fuzzy. Destructive and cannot be undone; confirm with the user before calling.",
+        inputSchema: z.object({ date: z.string(), exercise: z.string(), region: z.enum(["U", "L"]).optional() }),
+      },
       async ({ date, exercise, region }) => {
         const res = await deleteEntry(date, exercise, region);
         const text = res.deleted
@@ -113,34 +121,40 @@ const mcpHandler = createMcpHandler(
       },
     );
 
-    server.tool(
+    server.registerTool(
       "get_progress",
-      "Get progression for one exercise, or the muscle-up ladder.",
-      { exercise: z.string().optional(), ladder: z.boolean().optional() },
+      {
+        description: "Get progression for one exercise, or the muscle-up ladder.",
+        inputSchema: z.object({ exercise: z.string().optional(), ladder: z.boolean().optional() }),
+      },
       async ({ exercise, ladder }) => {
         const data = ladder ? await muscleUpLadder() : await exerciseProgression(exercise ?? "");
         return { content: [{ type: "text", text: JSON.stringify(data) }] };
       },
     );
 
-    server.tool(
+    server.registerTool(
       "get_prs",
-      "Get the PR board (key calisthenics only). Pass all:true to include every tracked lift — needed to autoregulate lower-body days, which aren't on the visual board.",
-      { all: z.boolean().optional() },
+      {
+        description: "Get the PR board (key calisthenics only). Pass all:true to include every tracked lift — needed to autoregulate lower-body days, which aren't on the visual board.",
+        inputSchema: z.object({ all: z.boolean().optional() }),
+      },
       async ({ all }) => {
         return { content: [{ type: "text", text: JSON.stringify(await prBoard(all ?? false)) }] };
       },
     );
 
-    server.tool(
+    server.registerTool(
       "log_plan",
-      "Save the prescribed plan for a session (the programmed exercise blocks) so future generations can rotate variety and read stimulus history. body = the verbatim W/A1/…/F block. Also pass items — the same session serialised per-exercise, including the load and tempo body drops — so the /log page can render it as a pre-filled form.",
       {
-        date: z.string().optional(),
-        region: z.enum(["U", "L"]),
-        stimulus: z.enum(["Strength", "Hypertrophy", "Volume"]).optional(),
-        body: z.string(),
-        items: z.array(planItemSchema).optional(),
+        description: "Save the prescribed plan for a session (the programmed exercise blocks) so future generations can rotate variety and read stimulus history. body = the verbatim W/A1/…/F block. Also pass items — the same session serialised per-exercise, including the load and tempo body drops — so the /log page can render it as a pre-filled form.",
+        inputSchema: z.object({
+          date: z.string().optional(),
+          region: z.enum(["U", "L"]),
+          stimulus: z.enum(["Strength", "Hypertrophy", "Volume"]).optional(),
+          body: z.string(),
+          items: z.array(planItemSchema).optional(),
+        }),
       },
       async (args) => {
         const row = await logPlan(args);
@@ -153,28 +167,30 @@ const mcpHandler = createMcpHandler(
       },
     );
 
-    server.tool(
+    server.registerTool(
       "get_recent_plans",
-      "Get the last N prescribed plans for a region (U or L), newest first, regardless of stimulus — for stimulus rotation, variety checks, and MU-progression.",
-      { region: z.enum(["U", "L"]), limit: z.number().optional() },
+      {
+        description: "Get the last N prescribed plans for a region (U or L), newest first, regardless of stimulus — for stimulus rotation, variety checks, and MU-progression.",
+        inputSchema: z.object({ region: z.enum(["U", "L"]), limit: z.number().optional() }),
+      },
       async ({ region, limit }) => {
         const rows = await recentPlans(region, limit ?? 4);
         return { content: [{ type: "text", text: JSON.stringify(rows) }] };
       },
     );
 
-    server.tool(
+    server.registerTool(
       "get_recent_sessions",
-      "Get the last N actual sessions for a region (U or L), newest first — per-exercise results, sets, skipped flags, rpe, and each exercise's own notes. Progression is read off the numbers: a lift at the top of its prescribed range goes up next time.",
-      { region: z.enum(["U", "L"]), limit: z.number().optional() },
+      {
+        description: "Get the last N actual sessions for a region (U or L), newest first — per-exercise results, sets, skipped flags, rpe, and each exercise's own notes. Progression is read off the numbers: a lift at the top of its prescribed range goes up next time.",
+        inputSchema: z.object({ region: z.enum(["U", "L"]), limit: z.number().optional() }),
+      },
       async ({ region, limit }) => {
         const rows = await recentActuals(region, limit ?? 4);
         return { content: [{ type: "text", text: JSON.stringify(rows) }] };
       },
     );
   },
-  {},
-  { streamableHttpEndpoint: "/api/mcp" },
 );
 
 async function authed(req: Request): Promise<Response> {
