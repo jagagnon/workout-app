@@ -20,6 +20,19 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Browser tests
+
+`npx playwright test` starts its own dev server on port 3000 and erases and refills
+the database in `E2E_DATABASE_URL` with made-up sessions. It refuses anything but a
+local database whose name ends in `_test`, and never uses `DATABASE_URL`. The local
+Postgres needs SSL turned on (a self-signed certificate is fine), because the app
+always connects with SSL.
+
+```bash
+createdb workout_test
+E2E_DATABASE_URL=postgres://localhost/workout_test npx playwright test
+```
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:
