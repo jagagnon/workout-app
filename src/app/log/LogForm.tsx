@@ -593,7 +593,8 @@ function LogCard({ card: c, options, points, historyStatus, result, onPatch, onS
                       </span>
                     </div>
                   ))}
-                  {points[0]?.notes && <div className="log-hist-note">{points[0].notes}</div>}
+                  {/* Only for the lift the plan prescribed: a swapped-in lift shows numbers, not old notes. */}
+                  {c.planned?.exercise === c.exercise && points[0]?.notes && <div className="log-hist-note">{points[0].notes}</div>}
                 </div>
                 {spark.length > 1 && (
                   <div className="log-hist-spark"><Sparkline data={spark} fmt={sparkFmt} /></div>
