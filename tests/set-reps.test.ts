@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { setCells, setKeys, topOfRange } from "../src/lib/set-reps";
+import { setCells, shortfalls, topOfRange } from "../src/lib/set-reps";
 
-test("keys sit around the target and never go below one step", () => {
-  assert.deepEqual(setKeys(6, "reps"), [2, 3, 4, 5, 6, 7, 8]);
-  assert.deepEqual(setKeys(3, "reps"), [1, 2, 3, 4, 5, 6, 7]);
-  assert.deepEqual(setKeys(30, "seconds"), [10, 15, 20, 25, 30, 35, 40]);
+test("shortfalls step down from the target and stop above zero", () => {
+  assert.deepEqual(shortfalls(6, "reps"), [5, 4, 3]);
+  assert.deepEqual(shortfalls(2, "reps"), [1]);
+  assert.deepEqual(shortfalls(30, "seconds"), [25, 20, 15]);
 });
 
 test("the target is the top of the range", () => {

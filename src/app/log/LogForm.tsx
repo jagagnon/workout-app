@@ -3,10 +3,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatLoad } from "../../lib/load";
-import { Sparkline } from "../components/Sparkline";
 import { useHydrated } from "../components/useHydrated";
 import { applyLatest, doneSets, freshSets, swapCard, upgradeDraft, type Card } from "../../lib/log-card";
-import { setKeys } from "../../lib/set-reps";
+import { shortfalls } from "../../lib/set-reps";
 import { SetResult } from "../components/SetResult";
 import type { HistoryPoint } from "../../lib/progress";
 import type { PlanRow } from "../../lib/plans";
@@ -553,54 +552,66 @@ function Segmented({ value, options, onChange }: {
   );
 }
 
-const SETS_LABEL: Record<MetricType, string> = { reps: "Reps per set", seconds: "Seconds per set", meters: "Metres per set" };
+const UNIT: Record<MetricType, string> = { reps: "", seconds: "s", meters: "m" };
 
-// One touch per set: a number key fills the next empty set. Tapping a set itself
-// opens the keyboard, for a correction or a number the keys don't offer.
+// One set at a time, one touch each: the target is the big button because it's the
+// likeliest answer, with the usual shortfalls beside it. Tapping a logged set
+// brings the same buttons back for that set.
 function SetLogger({ card: c, onPatch }: { card: Card; onPatch: (p: Partial<Card>) => void }) {
-  const put = (i: number, v: number | null) =>
-    onPatch({ setReps: c.setReps.map((r, k) => (k === i ? v : r)) });
+  const [picked, setPicked] = useState<number | null>(null);
+  const [typed, setTyped] = useState<string | null>(null);
   const next = c.setReps.indexOf(null);
-  const lastDone = c.setReps.findLastIndex((r) => r != null);
+  const at = picked ?? next;
+  const unit = UNIT[c.metric_type];
+
+  const put = (v: number | null) => {
+    onPatch({ setReps: c.setReps.map((r, i) => (i === at ? v : r)) });
+    setPicked(null);
+    setTyped(null);
+  };
 
   return (
     <div className="set-log">
-      <div className="set-log-head">
-        <span>{SETS_LABEL[c.metric_type]}</span>
-        <button type="button" disabled={lastDone < 0} onClick={() => put(lastDone, null)}>undo</button>
-        <button
-          type="button" disabled={next < 0}
-          onClick={() => onPatch({ setReps: c.setReps.map((r) => r ?? c.aim) })}
-        >
-          all {c.aim}
-        </button>
-      </div>
-      <div className="set-log-row">
+      <div className="set-done">
         {c.setReps.map((r, i) => (
-          <input
-            key={i} inputMode="numeric" value={r ?? ""} placeholder="–"
-            className={`set-slot${r == null ? "" : r < c.aim ? " short" : " hit"}${i === next ? " next" : ""}`}
-            aria-label={`Set ${i + 1}`}
-            onFocus={(e) => e.target.select()}
-            onChange={(e) => put(i, Number(e.target.value.replace(/[^\d]/g, "").slice(0, 3)) || null)}
-          />
-        ))}
-        <button type="button" aria-label="add a set" onClick={() => onPatch({ setReps: [...c.setReps, null] })}>+</button>
-      </div>
-      <div className="set-keys" role="group" aria-label={next < 0 ? "All sets marked" : `Set ${next + 1} result`}>
-        {setKeys(c.aim, c.metric_type).map((n) => (
           <button
-            key={n} type="button" disabled={next < 0}
-            className={n === c.aim ? "aim" : undefined}
-            onClick={() => put(next, n)}
+            key={i} type="button" aria-pressed={i === at}
+            className={`${r == null ? "" : r < c.aim ? "short" : "hit"}${i === at ? " at" : ""}`}
+            aria-label={`Set ${i + 1}: ${r == null ? "not logged" : `${r}${unit}`}`}
+            onClick={() => { setPicked(picked === i ? null : i); setTyped(null); }}
           >
-            {n}
+            {r ?? "·"}
           </button>
         ))}
+        {picked != null && c.setReps[picked] != null && (
+          <button type="button" className="clear" onClick={() => put(null)}>clear</button>
+        )}
       </div>
+      {at >= 0 && (typed == null ? (
+        <div className="set-pick">
+          <button type="button" className="main" onClick={() => put(c.aim)}>Set {at + 1}: got {c.aim}{unit}</button>
+          {shortfalls(c.aim, c.metric_type).map((n) => (
+            <button key={n} type="button" aria-label={`Set ${at + 1}: ${n}${unit}`} onClick={() => put(n)}>{n}</button>
+          ))}
+          <button type="button" aria-label="Another number" onClick={() => setTyped("")}>…</button>
+        </div>
+      ) : (
+        <form
+          className="set-pick"
+          onSubmit={(e) => { e.preventDefault(); if (Number(typed)) put(Number(typed)); else setTyped(null); }}
+        >
+          <input
+            autoFocus inputMode="numeric" value={typed} aria-label={`Set ${at + 1} result`}
+            onChange={(e) => setTyped(e.target.value.replace(/[^\d]/g, "").slice(0, 3))}
+          />
+          <button type="submit" className="main">Save set {at + 1}</button>
+        </form>
+      ))}
     </div>
   );
 }
+
+const HISTORY_ROWS = 3;
 
 function LogCard({ card: c, options, points, historyStatus, result, onPatch, onSwap, onRemove }: {
   card: Card;
@@ -613,109 +624,94 @@ function LogCard({ card: c, options, points, historyStatus, result, onPatch, onS
   onRemove: () => void;
 }) {
   const [showNote, setShowNote] = useState(false);
+  const [showLoad, setShowLoad] = useState(false);
+  const [allHistory, setAllHistory] = useState(false);
   const presc = prescriptionLine(c.presc);
-  // Load/assist is the progression signal for a loaded lift — reps just say the
-  // set finished. Bodyweight-only exercises have no load axis, so those still chart reps.
-  // Checked across all shown points, not just the latest: a lift that's mostly
-  // bodyweight with an occasional loaded set (or vice versa) must not have its
-  // axis flip depending on which one happened to be logged last.
-  const hasLoad = points.some((p) => p.load_type != null && p.load_type !== "bodyweight");
-  const spark = points
-    .map((p) => ({
-      t: new Date(p.date).getTime(),
-      label: fmtDate(p.date),
-      v: hasLoad ? Number(p.load_value) : Number(p.metric_value),
-    }))
-    .filter((p) => !Number.isNaN(p.v))
-    .reverse();
-  const sparkFmt = hasLoad ? (v: number) => `${v > 0 ? "+" : ""}${v}kg` : (v: number) => `${v}`;
+  const noLoad = c.load_type !== "bodyweight" && c.load_value === "";
+  const shown = allHistory ? points : points.slice(0, HISTORY_ROWS);
 
   return (
     <div className={`log-card${c.skipped ? " skipped" : ""}`}>
       <div className="log-card-head">
         {c.label && <span className="log-slot">{c.label}</span>}
-        <select
-          className="log-select" value={c.exercise}
-          onChange={(e) => onSwap(e.target.value)}
-        >
-          {!c.exercise && <option value="">— pick a lift —</option>}
-          {options.map((r) => <option key={r.id} value={r.canonical_name}>{r.canonical_name}</option>)}
-        </select>
-        <button
-          type="button"
-          className={`log-skip${c.skipped ? " on" : ""}`}
-          onClick={() => onPatch({ skipped: !c.skipped })}
-        >
-          {c.skipped ? "skipped" : "skip"}
-        </button>
-        {!c.presc && (
-          <button type="button" className="log-skip" onClick={onRemove} aria-label="remove">✕</button>
+        {/* The native picker sits invisibly over the name, so the name can read as
+            text and still open the phone's own list. */}
+        <span className="log-name">
+          <span aria-hidden>{c.exercise || "Pick a lift"}<i>▾</i></span>
+          <select aria-label="Exercise" value={c.exercise} onChange={(e) => onSwap(e.target.value)}>
+            {!c.exercise && <option value="">— pick a lift —</option>}
+            {options.map((r) => <option key={r.id} value={r.canonical_name}>{r.canonical_name}</option>)}
+          </select>
+        </span>
+        {!c.skipped && (
+          <button
+            type="button" className={`log-load${noLoad ? " missing" : ""}`} aria-expanded={showLoad}
+            onClick={() => setShowLoad((v) => !v)}
+          >
+            {noLoad ? (c.load_type === "assisted" ? "add assist" : "add kg") : formatLoad(c.load_type, signedLoad(c), "kg")}
+          </button>
         )}
       </div>
 
       {(presc || c.presc?.cue) && (
-        <div className="log-presc">
-          {presc && <span className="log-presc-spec">{presc}</span>}
-          {/* Cue on its own line: the spec is what he reads mid-set, the cue is prose. */}
-          {c.presc?.cue && <span className="log-presc-cue">{c.presc.cue}</span>}
+        <div className="log-target">
+          {presc && <span>Target {presc}</span>}
+          {c.presc?.cue && <span className="cue">{c.presc.cue}</span>}
         </div>
       )}
 
       {!c.skipped && (
         <>
+          {showLoad && (
+            <div className="log-fields">
+              <Segmented
+                value={loadButton(c.load_type)}
+                options={LOAD_TYPES.map((t) => ({ v: t.v, l: t.l }))}
+                // Tapping "kg" on a lift the generator prescribed as external leaves
+                // it external — same button, no need to rewrite what it asked for.
+                onChange={(v) => onPatch({
+                  load_type: v === "added" && c.load_type === "external" ? "external" : (v as LoadType),
+                })}
+              />
+              {c.load_type !== "bodyweight" && (
+                <label className="log-field">
+                  <span>{c.load_type === "assisted" ? "Assist kg" : "Load kg"}</span>
+                  <input inputMode="decimal" value={c.load_value}
+                    onChange={(e) => onPatch({ load_value: e.target.value.replace(/[^\d.]/g, "") })} />
+                </label>
+              )}
+            </div>
+          )}
+
           <SetLogger key={c.exercise} card={c} onPatch={onPatch} />
 
-          <div className="log-fields">
-            <Segmented
-              value={loadButton(c.load_type)}
-              options={LOAD_TYPES.map((t) => ({ v: t.v, l: t.l }))}
-              // Tapping "kg" on a lift the generator prescribed as external leaves
-              // it external — same button, no need to rewrite what it asked for.
-              onChange={(v) => onPatch({
-                load_type: v === "added" && c.load_type === "external" ? "external" : (v as LoadType),
-              })}
-            />
-            {c.load_type !== "bodyweight" && (
-              <label className="log-field">
-                <span>{c.load_type === "assisted" ? "Assist kg" : "Load kg"}</span>
-                <input inputMode="decimal" value={c.load_value}
-                  onChange={(e) => onPatch({ load_value: e.target.value.replace(/[^\d.]/g, "") })} />
-              </label>
-            )}
-          </div>
-
-          {showNote || c.note ? (
+          {(showNote || c.note) && (
             <input
-              className="log-note" value={c.note} placeholder="note"
+              className="log-note" value={c.note} placeholder="note" autoFocus={showNote && !c.note}
               onChange={(e) => onPatch({ note: e.target.value })}
             />
-          ) : (
-            <button type="button" className="log-note-add" onClick={() => setShowNote(true)}>＋ note</button>
           )}
 
           <div className="log-hist">
             {points.length ? (
               <>
                 <div className="log-hist-rows">
-                  {points.slice(0, 5).map((p, i) => (
+                  {shown.map((p, i) => (
                     <div key={i} className="log-hist-row">
                       <span>{fmtDate(p.date)}</span>
                       <span>{formatLoad(p.load_type as LoadType, p.load_value, "kg")}</span>
                       <SetResult
                         setReps={p.set_reps} targetSets={p.target_sets} targetReps={p.target_reps}
-                        sets={p.sets} metric={p.metric_value} metricType={p.metric_type}
+                        sets={p.sets} metric={p.metric_value} metricType={p.metric_type} showTarget={false}
                       />
                     </div>
                   ))}
-                  {points.slice(0, 5).some((p) => !p.set_reps?.length) && (
-                    <div className="log-hist-note">* sets not recorded one by one</div>
-                  )}
-                  {/* Only for the lift the plan prescribed: a swapped-in lift shows numbers, not old notes. */}
-                  {c.planned?.exercise === c.exercise && points[0]?.notes && <div className="log-hist-note">{points[0].notes}</div>}
                 </div>
-                {spark.length > 1 && (
-                  <div className="log-hist-spark"><Sparkline data={spark} fmt={sparkFmt} /></div>
+                {shown.some((p) => !p.set_reps?.length) && (
+                  <div className="log-hist-note">* sets not recorded one by one</div>
                 )}
+                {/* Only for the lift the plan prescribed: a swapped-in lift shows numbers, not old notes. */}
+                {c.planned?.exercise === c.exercise && points[0]?.notes && <div className="log-hist-note">{points[0].notes}</div>}
               </>
             ) : (
               <div className="log-hist-empty">
@@ -726,6 +722,23 @@ function LogCard({ card: c, options, points, historyStatus, result, onPatch, onS
           </div>
         </>
       )}
+
+      <div className="log-links">
+        {c.skipped ? (
+          <button type="button" onClick={() => onPatch({ skipped: false })}>Skipped. Undo</button>
+        ) : (
+          <>
+            <button type="button" onClick={() => onPatch({ setReps: [...c.setReps, null] })}>Add set</button>
+            {!showNote && !c.note && <button type="button" onClick={() => setShowNote(true)}>Note</button>}
+            {points.length > HISTORY_ROWS && (
+              <button type="button" onClick={() => setAllHistory((v) => !v)}>{allHistory ? "Less history" : "More history"}</button>
+            )}
+            {c.presc
+              ? <button type="button" className="end" onClick={() => onPatch({ skipped: true })}>Skip</button>
+              : <button type="button" className="end" onClick={onRemove}>Remove</button>}
+          </>
+        )}
+      </div>
 
       {result && !result.written && (
         <div className="log-error">

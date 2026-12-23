@@ -21,26 +21,30 @@ test("each set is logged with one tap, and history shows what was done", async (
   await page.goto(`/log?date=${TODAY}&region=U`);
 
   const pullups = page.locator(".log-card").first();
-  const slots = pullups.locator(".set-slot");
-  const values = () => slots.evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
-  const key = (n: number) => pullups.locator(".set-keys").getByRole("button", { name: String(n), exact: true });
+  const done = pullups.locator(".set-done button");
+  const pick = pullups.locator(".set-pick");
 
   // Three sets, three touches.
-  await key(6).click();
-  await key(5).click();
-  await key(4).click();
-  expect(await values()).toEqual(["6", "5", "4"]);
+  await pick.getByRole("button", { name: "Set 1: got 6" }).click();
+  await pick.getByRole("button", { name: "Set 2: 5" }).click();
+  await pick.getByRole("button", { name: "Set 3: 3" }).click();
+  await expect(done).toHaveText(["6", "5", "3"]);
+  await expect(pick).toHaveCount(0);
 
-  await pullups.getByRole("button", { name: "undo" }).click();
-  await pullups.getByRole("button", { name: "all 6" }).click();
-  expect(await values()).toEqual(["6", "5", "6"]);
-  // A number the keys don't offer is typed into the set itself.
-  await slots.nth(2).fill("12");
-  await slots.nth(2).fill("4");
+  // Correct one set, then type a number the buttons don't offer.
+  await done.nth(2).click();
+  await pick.getByRole("button", { name: "Set 3: 4" }).click();
+  await done.nth(0).click();
+  await pick.getByRole("button", { name: "Another number" }).click();
+  await pick.getByRole("textbox").fill("9");
+  await pick.getByRole("button", { name: "Save set 1" }).click();
+  await expect(done).toHaveText(["9", "5", "4"]);
+  await done.nth(0).click();
+  await pick.getByRole("button", { name: "Set 1: got 6" }).click();
 
   // Marked sets survive a reload mid-workout.
   await page.reload();
-  await expect(slots.nth(2)).toHaveValue("4");
+  await expect(done).toHaveText(["6", "5", "4"]);
 
   // Dips were never touched, so submitting has to ask rather than guess.
   await page.getByRole("button", { name: "Log session" }).click();
@@ -51,7 +55,7 @@ test("each set is logged with one tap, and history shows what was done", async (
 
   await page.goto(`/log?date=${TODAY}&region=U`);
   const row = page.locator(".log-card").first().locator(".log-hist-row").first();
-  await expect(row.locator(".set-result")).toHaveText("654/ 6");
+  await expect(row.locator(".set-result")).toHaveText("654");
   await expect(row.locator(".short")).toHaveCount(2);
   await expect(page.getByText("* sets not recorded")).not.toHaveCount(0);
 

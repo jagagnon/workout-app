@@ -7,12 +7,10 @@ export function topOfRange(reps?: string | null): number | null {
 
 export const blankSets = (n: number): Array<number | null> => Array.from({ length: n }, () => null);
 
-// The numbers offered for one-tap entry: mostly at or under the target, since
-// falling short is the common case, with a little room above it.
-export function setKeys(aim: number, metric: MetricType): number[] {
+// The numbers offered beside the target: what falling short usually looks like.
+export function shortfalls(aim: number, metric: MetricType): number[] {
   const step = metric === "reps" ? 1 : 5;
-  const first = Math.max(step, aim - 4 * step);
-  return Array.from({ length: 7 }, (_, i) => first + i * step);
+  return [1, 2, 3].map((n) => aim - n * step).filter((n) => n > 0);
 }
 
 export type SetCell = { text: string; short: boolean };
