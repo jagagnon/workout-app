@@ -54,6 +54,12 @@ export async function logWorkout(input: LogInput): Promise<LogResult> {
       continue;
     }
 
+    // The sets are the record; the best one and the count follow from them, so the
+    // two can never disagree. A set of nothing is a set that wasn't done.
+    const setReps = e.skipped ? [] : (e.set_reps ?? []).filter((r) => r > 0);
+    const metric = setReps.length ? Math.max(...setReps) : e.metric;
+    const sets = setReps.length ? setReps.length : e.sets ?? null;
+
     const [prRow] = await sql`
       select
         max(load_value) filter (where load_type in ('added','external')) as max_added,
@@ -67,19 +73,23 @@ export async function logWorkout(input: LogInput): Promise<LogResult> {
         ? e.load_value != null && (prRow.max_added == null || e.load_value > Number(prRow.max_added))
       : e.load_type === "assisted"
         ? e.load_value != null && (prRow.min_assist == null || e.load_value > Number(prRow.min_assist))
-      : (prRow.max_metric == null || e.metric > Number(prRow.max_metric));
+      : (prRow.max_metric == null || metric > Number(prRow.max_metric));
 
     await sql`
       insert into entry (session_id, exercise_id, metric_type, metric_value,
-                         load_type, load_value, load_unit, notes, sets, skipped)
-      values (${session_id}, ${m.exercise_id}, ${e.metric_type ?? "reps"}, ${e.metric},
+                         load_type, load_value, load_unit, notes, sets, skipped,
+                         set_reps, target_sets, target_reps)
+      values (${session_id}, ${m.exercise_id}, ${e.metric_type ?? "reps"}, ${metric},
               ${e.load_type}, ${e.load_value ?? null}, ${e.load_unit ?? "kg"},
-              ${e.notes ?? null}, ${e.sets ?? null}, ${e.skipped ?? false})
+              ${e.notes ?? null}, ${sets}, ${e.skipped ?? false},
+              ${setReps.length ? setReps : null}::numeric[], ${e.target_sets ?? null}, ${e.target_reps ?? null})
       on conflict (session_id, exercise_id) do update set
         metric_type = excluded.metric_type, metric_value = excluded.metric_value,
         load_type = excluded.load_type, load_value = excluded.load_value,
         load_unit = excluded.load_unit, notes = excluded.notes,
-        sets = excluded.sets, skipped = excluded.skipped
+        sets = excluded.sets, skipped = excluded.skipped,
+        set_reps = excluded.set_reps, target_sets = excluded.target_sets,
+        target_reps = excluded.target_reps
     `;
 
     results.push({
@@ -87,7 +97,7 @@ export async function logWorkout(input: LogInput): Promise<LogResult> {
       resolution: m.resolution, written: true, is_pr: isPr,
       display: e.skipped
         ? `${m.canonical_name} — skipped`
-        : `${m.canonical_name} ${e.metric} @ ${formatLoad(e.load_type, e.load_value, e.load_unit ?? "kg")}`,
+        : `${m.canonical_name} ${setReps.length ? setReps.join(", ") : metric} @ ${formatLoad(e.load_type, e.load_value, e.load_unit ?? "kg")}`,
     });
   }
 

@@ -3,7 +3,8 @@ import { sql } from "../db/client";
 
 export async function exerciseProgression(canonicalName: string) {
   return (await sql`
-    select s.date, s.type as stimulus, e.metric_value, e.metric_type, e.load_type, e.load_value, e.load_unit
+    select s.date, s.type as stimulus, e.metric_value, e.metric_type, e.load_type, e.load_value, e.load_unit,
+           e.sets, to_json(e.set_reps) as set_reps, e.target_sets, e.target_reps
     from entry e
     join session s on s.id = e.session_id
     join exercise x on x.id = e.exercise_id
@@ -161,7 +162,8 @@ export async function recentActuals(region: "U" | "L", limit = 4) {
            json_agg(json_build_object(
              'exercise', x.canonical_name, 'metric', e.metric_value, 'metric_type', e.metric_type,
              'load_type', e.load_type, 'load_value', e.load_value,
-             'sets', e.sets, 'skipped', e.skipped, 'notes', e.notes
+             'sets', e.sets, 'set_reps', e.set_reps, 'target_sets', e.target_sets,
+             'target_reps', e.target_reps, 'skipped', e.skipped, 'notes', e.notes
            ) order by e.id) as entries
     from session s
     join entry e on e.session_id = s.id
@@ -193,6 +195,10 @@ export interface HistoryPoint {
   load_value: number | null;
   sets: number | null;
   notes: string | null;
+  // Null on entries logged before sets were recorded individually.
+  set_reps?: number[] | null;
+  target_sets?: number | null;
+  target_reps?: string | null;
 }
 
 // Last N results for each of several lifts, newest first — the strip shown next
@@ -204,6 +210,7 @@ export async function recentPerExercise(names: string[], limit = 7) {
     with ranked as (
       select x.canonical_name, s.date, e.metric_value, e.metric_type,
              e.load_type, e.load_value, e.sets, e.notes,
+             e.set_reps, e.target_sets, e.target_reps,
              row_number() over (partition by e.exercise_id order by s.date desc, e.id desc) as rn
       from entry e
       join session s on s.id = e.session_id
@@ -214,7 +221,8 @@ export async function recentPerExercise(names: string[], limit = 7) {
            json_agg(json_build_object(
              'date', date, 'metric_value', metric_value, 'metric_type', metric_type,
              'load_type', load_type, 'load_value', load_value,
-             'sets', sets, 'notes', notes
+             'sets', sets, 'notes', notes,
+             'set_reps', set_reps, 'target_sets', target_sets, 'target_reps', target_reps
            ) order by date desc) as points
     from ranked
     where rn <= ${limit}
@@ -226,9 +234,10 @@ export async function recentSessions(limit = 20) {
   return (await sql`
     select s.id, s.date, s.region, s.type, s.rpe, s.feel, s.mu_note,
            json_agg(json_build_object(
-             'exercise', x.canonical_name, 'metric', e.metric_value,
+             'exercise', x.canonical_name, 'metric', e.metric_value, 'metric_type', e.metric_type,
              'load_type', e.load_type, 'load_value', e.load_value, 'unit', e.load_unit,
-             'sets', e.sets, 'skipped', e.skipped, 'notes', e.notes
+             'sets', e.sets, 'set_reps', e.set_reps, 'target_sets', e.target_sets,
+             'target_reps', e.target_reps, 'skipped', e.skipped, 'notes', e.notes
            ) order by e.id) as entries
     from session s
     join entry e on e.session_id = s.id

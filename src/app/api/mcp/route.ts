@@ -17,6 +17,11 @@ const entrySchema = z.object({
   load_unit: z.string().optional(),
   notes: z.string().optional(),
   sets: z.number().nullable().optional(),
+  set_reps: z.array(z.number()).nullable().optional().describe(
+    "What each set actually was, in order, e.g. [5,5,4]. Send it whenever the per-set numbers are known; metric and sets are then derived from it.",
+  ),
+  target_sets: z.number().nullable().optional().describe("Sets prescribed."),
+  target_reps: z.string().nullable().optional().describe("Range prescribed, as written, e.g. '6-8'."),
   skipped: z.boolean().optional().describe(
     "Prescribed but deliberately not done. The row is kept as an adherence signal and excluded from all PR/progression maths.",
   ),
@@ -42,7 +47,7 @@ const mcpHandler = createMcpHandler(
     server.registerTool(
       "log_workout",
       {
-        description: "Log a training session's best-set-per-exercise actuals.",
+        description: "Log a training session's actuals per exercise: each set in set_reps when known, otherwise the best set in metric.",
         inputSchema: z.object({
           date: z.string().optional(),
           region: z.enum(["U", "L"]).optional(),
@@ -124,7 +129,7 @@ const mcpHandler = createMcpHandler(
     server.registerTool(
       "get_progress",
       {
-        description: "Get progression for one exercise, or the muscle-up ladder.",
+        description: "Get progression for one exercise (with set_reps per session and the target, where recorded), or the muscle-up ladder.",
         inputSchema: z.object({ exercise: z.string().optional(), ladder: z.boolean().optional() }),
       },
       async ({ exercise, ladder }) => {
@@ -182,7 +187,7 @@ const mcpHandler = createMcpHandler(
     server.registerTool(
       "get_recent_sessions",
       {
-        description: "Get the last N actual sessions for a region (U or L), newest first — per-exercise results, sets, skipped flags, rpe, and each exercise's own notes. Progression is read off the numbers: a lift at the top of its prescribed range goes up next time.",
+        description: "Get the last N actual sessions for a region (U or L), newest first — per-exercise results, skipped flags, rpe, and each exercise's own notes. set_reps is what each set was, in order; target_sets and target_reps are what was prescribed. Where set_reps is null the entry predates per-set logging and metric is often the target rather than a result, so don't read it as the range having been hit.",
         inputSchema: z.object({ region: z.enum(["U", "L"]), limit: z.number().optional() }),
       },
       async ({ region, limit }) => {
