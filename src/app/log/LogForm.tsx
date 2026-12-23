@@ -429,7 +429,11 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
                   and Back would show history without the session just logged. */}
               <Link
                 className="log-done-link" href="/"
-                onNavigate={(e) => { e.preventDefault(); window.location.assign("/"); }}
+                onNavigate={(e) => {
+                  e.preventDefault();
+                  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+                  window.location.assign("/");
+                }}
               >
                 Dashboard &rarr;
               </Link>
