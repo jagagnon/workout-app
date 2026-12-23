@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { formatLoad } from "../../lib/load";
 import { Sparkline } from "../components/Sparkline";
 import { useHydrated } from "../components/useHydrated";
-import { applyLatest, swapCard, topOfRange, type Card } from "../../lib/log-card";
+import { applyLatest, doneSets, freshSets, swapCard, upgradeDraft, type Card } from "../../lib/log-card";
+import { tapSet } from "../../lib/set-reps";
+import { SetResult } from "../components/SetResult";
 import type { HistoryPoint } from "../../lib/progress";
 import type { PlanRow } from "../../lib/plans";
 import type { LoadType, MetricType, PlanItem } from "../../lib/types";
@@ -45,11 +47,12 @@ function fingerprint(s: string): string {
 }
 
 function blankCard(exercise: string, reg?: RegistryRow): Card {
+  const metric_type = reg?.primary_metric ?? "reps";
   return {
     key: nextKey(), block: null, label: null, exercise,
-    presc: null, sets: "", reps: "",
+    presc: null, ...freshSets(null, metric_type),
     load_type: reg?.default_load_type ?? "bodyweight", load_value: "",
-    metric_type: reg?.primary_metric ?? "reps",
+    metric_type,
     skipped: false, note: "",
   };
 }
@@ -88,9 +91,7 @@ function cardsFromPlan(items: PlanItem[], history: Record<string, HistoryPoint[]
       exercise: i.exercise,
       presc,
       planned: { exercise: i.exercise, presc, ...load, metric_type },
-      sets: i.sets != null ? String(i.sets) : "",
-      // Pre-fill reps with the top of the prescribed range — the number he's aiming at.
-      reps: topOfRange(i.reps) ?? "",
+      ...freshSets(presc, metric_type, history[i.exercise]?.[0]),
       ...load,
       metric_type,
       skipped: false,
@@ -175,6 +176,7 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
   // second tap can't re-submit a session that is already in the database.
   const [logged, setLogged] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [askUnmarked, setAskUnmarked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [needsPasscode, setNeedsPasscode] = useState(false);
   // The footer is sticky, so it must stay thumb-sized: RPE and the submit button
@@ -215,7 +217,7 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
     setRestored(true);
     const d = readDraft(draftKey);
     if (d?.cards?.length) {
-      setCards(d.cards);
+      setCards(d.cards.map(upgradeDraft));
       // The page only sent history for the planned lifts, not swapped-in ones.
       const missing = [...new Set(d.cards.map((c) => c.exercise))].filter((n) => n && !history[n]);
       if (missing.length) {
@@ -296,26 +298,48 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
 
   function addCard() {
     const first = visibleExercises[0];
-    setCards((cs) => [...cs, blankCard(first?.canonical_name ?? "", first)]);
-    if (first) void loadHistory([first.canonical_name]);
+    const card = blankCard(first?.canonical_name ?? "", first);
+    setCards((cs) => [...cs, card]);
+    if (!first) return;
+    void loadHistory([first.canonical_name]).then((fresh) => {
+      const last = fresh?.[first.canonical_name]?.[0];
+      setCards((cs) => cs.map((c) => (c.key === card.key ? applyLatest(c, card, last) : c)));
+    });
   }
 
-  async function submit() {
+  // A lift with nothing marked is either skipped or forgotten, and only he knows
+  // which, so submit stops and asks.
+  const unmarked = cards.filter((c) => c.exercise && !c.skipped && !doneSets(c).length);
+
+  function skipUnmarked() {
+    const keys = new Set(unmarked.map((c) => c.key));
+    // Not doing a prescribed lift is worth recording; an extra one he added isn't.
+    const next = cards
+      .filter((c) => c.presc || !keys.has(c.key))
+      .map((c) => (keys.has(c.key) ? { ...c, skipped: true } : c));
+    setAskUnmarked(false);
+    setCards(next);
+    void submit(next);
+  }
+
+  async function submit(toLog: Card[]) {
     setBusy(true);
     setError(null);
     const payload = {
       date, region,
       type: type || undefined,
       rpe: rpe === "" ? undefined : Number(rpe),
-      entries: cards
-        .filter((c) => c.exercise && (c.skipped || c.reps !== ""))
+      entries: toLog
+        .filter((c) => c.exercise && (c.skipped || doneSets(c).length))
         .map((c) => ({
           exercise: c.exercise,
-          metric: c.skipped ? 0 : Number(c.reps),
+          metric: c.skipped ? 0 : Math.max(...doneSets(c)),
           metric_type: c.metric_type,
           load_type: c.load_type,
           load_value: signedLoad(c),
-          sets: c.sets === "" ? null : Number(c.sets),
+          set_reps: c.skipped ? null : doneSets(c),
+          target_sets: c.presc?.sets ?? null,
+          target_reps: c.presc?.reps ?? null,
           skipped: c.skipped,
           notes: c.note.trim() || undefined,
         })),
@@ -350,7 +374,7 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ passcode }),
     });
-    if (res.ok) { setNeedsPasscode(false); setPasscode(""); await submit(); return; }
+    if (res.ok) { setNeedsPasscode(false); setPasscode(""); await submit(cards); return; }
     const j = await res.json().catch(() => ({}));
     setError(res.status === 429 ? `locked out — retry in ${j.retry_after_minutes ?? 15} min` : "wrong passcode");
   }
@@ -473,7 +497,18 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
           </button>
         </div>
         {error && <div className="log-error">{error}</div>}
-        <button type="button" className="log-submit" disabled={busy} onClick={submit}>
+        {askUnmarked && unmarked.length > 0 && (
+          <div className="log-unmarked" role="alert">
+            <span>No sets marked on {unmarked.map((c) => c.exercise).join(", ")}.</span>
+            <button type="button" className="log-skip" disabled={busy} onClick={skipUnmarked}>
+              {unmarked.length === 1 ? "Skip it" : "Skip them"} &amp; log
+            </button>
+          </div>
+        )}
+        <button
+          type="button" className="log-submit" disabled={busy}
+          onClick={() => (unmarked.length ? setAskUnmarked(true) : void submit(cards))}
+        >
           {busy ? "Logging…" : "Log session"}
         </button>
       </div>
@@ -514,6 +549,57 @@ function Segmented({ value, options, onChange }: {
           {o.l}
         </button>
       ))}
+    </div>
+  );
+}
+
+const SETS_LABEL: Record<MetricType, string> = { reps: "Reps per set", seconds: "Seconds per set", meters: "Metres per set" };
+
+function SetLogger({ card: c, onPatch }: { card: Card; onPatch: (p: Partial<Card>) => void }) {
+  const [active, setActive] = useState<number | null>(null);
+  const set = (i: number, v: number | null) =>
+    onPatch({ setReps: c.setReps.map((r, k) => (k === i ? v : r)) });
+  const current = active == null ? null : c.setReps[active] ?? null;
+  const nudge = (d: number) => {
+    if (active != null) set(active, Math.max(1, (current ?? c.aim) + d));
+  };
+
+  return (
+    <div className="set-log">
+      <div className="set-log-head">
+        <span>{SETS_LABEL[c.metric_type]}</span>
+        <button type="button" onClick={() => onPatch({ setReps: c.setReps.map((r) => r ?? c.aim) })}>
+          all hit {c.aim}
+        </button>
+      </div>
+      <div className="set-log-row">
+        {c.setReps.map((r, i) => (
+          <button
+            key={i} type="button"
+            className={`set-btn${r == null ? "" : r < c.aim ? " short" : " hit"}${active === i ? " active" : ""}`}
+            aria-label={`Set ${i + 1}: ${r ?? `not marked, target ${c.aim}`}`}
+            onClick={() => { setActive(i); set(i, tapSet(r, c.aim, c.metric_type)); }}
+          >
+            {r ?? c.aim}
+          </button>
+        ))}
+      </div>
+      <div className="set-log-row tools">
+        <button type="button" aria-label="one less" disabled={active == null} onClick={() => nudge(-1)}>−</button>
+        <span className="set-log-active">{active == null ? "tap a set" : `set ${active + 1}`}</span>
+        <button type="button" aria-label="one more" disabled={active == null} onClick={() => nudge(1)}>+</button>
+        <span className="grow" />
+        <button
+          type="button" disabled={c.setReps.length < 2}
+          onClick={() => {
+            if (active === c.setReps.length - 1) setActive(null);
+            onPatch({ setReps: c.setReps.slice(0, -1) });
+          }}
+        >
+          − set
+        </button>
+        <button type="button" onClick={() => onPatch({ setReps: [...c.setReps, null] })}>+ set</button>
+      </div>
     </div>
   );
 }
@@ -579,25 +665,7 @@ function LogCard({ card: c, options, points, historyStatus, result, onPatch, onS
 
       {!c.skipped && (
         <>
-          <div className="log-fields">
-            <label className="log-field">
-              <span>Sets</span>
-              <input inputMode="numeric" value={c.sets}
-                onChange={(e) => onPatch({ sets: e.target.value.replace(/[^\d]/g, "") })} />
-            </label>
-            <label className="log-field">
-              <span>{c.metric_type === "reps" ? "Max reps" : c.metric_type === "seconds" ? "Seconds" : "Metres"}</span>
-              <input inputMode="numeric" value={c.reps}
-                onChange={(e) => onPatch({ reps: e.target.value.replace(/[^\d.]/g, "") })} />
-            </label>
-            {c.load_type !== "bodyweight" && (
-              <label className="log-field">
-                <span>{c.load_type === "assisted" ? "Assist kg" : "Load kg"}</span>
-                <input inputMode="decimal" value={c.load_value}
-                  onChange={(e) => onPatch({ load_value: e.target.value.replace(/[^\d.]/g, "") })} />
-              </label>
-            )}
-          </div>
+          <SetLogger key={c.exercise} card={c} onPatch={onPatch} />
 
           <div className="log-fields">
             <Segmented
@@ -609,6 +677,13 @@ function LogCard({ card: c, options, points, historyStatus, result, onPatch, onS
                 load_type: v === "added" && c.load_type === "external" ? "external" : (v as LoadType),
               })}
             />
+            {c.load_type !== "bodyweight" && (
+              <label className="log-field">
+                <span>{c.load_type === "assisted" ? "Assist kg" : "Load kg"}</span>
+                <input inputMode="decimal" value={c.load_value}
+                  onChange={(e) => onPatch({ load_value: e.target.value.replace(/[^\d.]/g, "") })} />
+              </label>
+            )}
           </div>
 
           {showNote || c.note ? (
@@ -628,12 +703,15 @@ function LogCard({ card: c, options, points, historyStatus, result, onPatch, onS
                     <div key={i} className="log-hist-row">
                       <span>{fmtDate(p.date)}</span>
                       <span>{formatLoad(p.load_type as LoadType, p.load_value, "kg")}</span>
-                      <span>
-                        {p.sets ? `${p.sets} × ` : ""}{p.metric_value}
-                        {p.metric_type === "seconds" ? "s" : p.metric_type === "meters" ? "m" : ""}
-                      </span>
+                      <SetResult
+                        setReps={p.set_reps} targetSets={p.target_sets} targetReps={p.target_reps}
+                        sets={p.sets} metric={p.metric_value} metricType={p.metric_type}
+                      />
                     </div>
                   ))}
+                  {points.slice(0, 5).some((p) => !p.set_reps?.length) && (
+                    <div className="log-hist-note">* sets not recorded one by one</div>
+                  )}
                   {/* Only for the lift the plan prescribed: a swapped-in lift shows numbers, not old notes. */}
                   {c.planned?.exercise === c.exercise && points[0]?.notes && <div className="log-hist-note">{points[0].notes}</div>}
                 </div>

@@ -119,3 +119,12 @@ from entry e
 join exercise x on x.id = e.exercise_id
 where e.skipped = false
 group by e.exercise_id, x.canonical_name;
+
+-- What each set actually was, in order, beside the target it was aimed at.
+-- When set_reps is present metric_value is its max and sets its length (derived in
+-- log-workout.ts). Null on entries logged before 2026-12-23: for those,
+-- metric_value was often the pre-filled target rather than a result.
+-- target_reps is text because a prescription is a range ("6-8").
+alter table entry add column if not exists set_reps    numeric[];
+alter table entry add column if not exists target_sets smallint;
+alter table entry add column if not exists target_reps text;

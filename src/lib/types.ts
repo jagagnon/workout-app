@@ -13,6 +13,10 @@ export interface EntryInput {
   load_unit?: string;
   notes?: string;
   sets?: number | null;
+  // Each set in order. When present, `metric` and `sets` are derived from it.
+  set_reps?: number[] | null;
+  target_sets?: number | null;
+  target_reps?: string | null; // a range ("6-8"), as prescribed
   // Recorded, not omitted: a skip is an adherence signal. Excluded from every
   // PR/progression query (see src/lib/progress.ts and the v_prs view).
   skipped?: boolean;

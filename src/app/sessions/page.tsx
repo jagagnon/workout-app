@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { recentSessions } from "../../lib/progress";
 import { formatLoad } from "../../lib/load";
+import { SetResult } from "../components/SetResult";
 import type { LoadType } from "../../lib/types";
 import { fmtDay } from "../../lib/date-format";
 
@@ -14,7 +15,7 @@ export default async function SessionsPage() {
   const sess = sessions as Array<{
     id: number; date: unknown; region: string | null; type: string | null;
     rpe: number | null; feel: string | null; mu_note: string | null;
-    entries: Array<{ exercise: string; metric: number; load_type: string; load_value: number | null; unit: string; sets: number | null; skipped: boolean; notes: string | null }>;
+    entries: Array<{ exercise: string; metric: number; load_type: string; load_value: number | null; unit: string; sets: number | null; metric_type: string; set_reps: number[] | null; target_sets: number | null; target_reps: string | null; skipped: boolean; notes: string | null }>;
   }>;
 
   return (
@@ -56,8 +57,11 @@ export default async function SessionsPage() {
                         {e.skipped
                           ? <span className="skipped-mark">skipped</span>
                           : <>
-                              {e.sets != null && <span className="sets">{e.sets}&times;</span>}
-                              {e.metric} @ {formatLoad(e.load_type as LoadType, e.load_value, e.unit)}
+                              <SetResult
+                                setReps={e.set_reps} targetSets={e.target_sets} targetReps={e.target_reps}
+                                sets={e.sets} metric={e.metric} metricType={e.metric_type}
+                              />{" @ "}
+                              {formatLoad(e.load_type as LoadType, e.load_value, e.unit)}
                             </>}
                       </span>
                     </div>
