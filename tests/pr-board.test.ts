@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { sql } from "../src/db/client";
 import { logWorkout } from "../src/lib/log-workout";
 import { prBoard } from "../src/lib/progress";
+import { isRetired } from "../src/lib/retired";
 
 // Dates are this file's alone: test files run in parallel processes against the
 // live DB, so a shared date would collide on `unique (date, region)`.
@@ -69,4 +70,11 @@ test("a lift not trained for years still reports its last session, with the date
 test("the last session is the newest one, not the heaviest", async () => {
   const row = await pushUps();
   assert.equal(Number(row.last_load), 20);
+});
+
+test("a retired lift is marked, and only that lift", async () => {
+  const rows = await prBoard(true);
+  assert.equal(rows.find((r) => r.canonical_name === "Push-ups")!.retired, undefined);
+  for (const r of rows) assert.equal(r.retired === true, isRetired(r.canonical_name as string));
+  assert.equal(isRetired("Poliquin step-down"), true);
 });

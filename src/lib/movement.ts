@@ -1,12 +1,12 @@
 export type Movement = "skills" | "pull" | "push" | "legs" | "core" | "other";
 
-export const MOVEMENTS: { key: Movement; title: string }[] = [
-  { key: "skills", title: "Skills" },
-  { key: "pull", title: "Pull" },
-  { key: "push", title: "Push" },
-  { key: "legs", title: "Legs" },
-  { key: "core", title: "Core and carries" },
-  { key: "other", title: "Other" },
+/** `tag` is the short form, for a lift listed outside its own group. */
+export const MOVEMENTS: { key: Exclude<Movement, "other">; title: string; tag: string }[] = [
+  { key: "skills", title: "Skills", tag: "Skill" },
+  { key: "pull", title: "Pull", tag: "Pull" },
+  { key: "push", title: "Push", tag: "Push" },
+  { key: "legs", title: "Legs", tag: "Legs" },
+  { key: "core", title: "Core and carries", tag: "Core" },
 ];
 
 // Read from the name, so a lift added later through the generator finds its own group.

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Sparkline } from "./Sparkline";
 import { MOVEMENTS, movementOf, type Movement } from "../../lib/movement";
+import { isRetired } from "../../lib/retired";
 import { fmtDay } from "../../lib/date-format";
 import { bestSet, fmtLoad, fmtMetric, hasProgressed, trendsByLoad, trendValue, type HistoryPoint } from "../../lib/record-rows";
 
@@ -17,8 +18,7 @@ type PrRow = {
 // Which sections are open, kept while the app stays loaded. Coming back from an
 // exercise rebuilds this list, and a list that came back collapsed would be too
 // short to hold the scroll position. Only ever written in the browser.
-type SectionKey = Movement | "also";
-let lastOpen: SectionKey[] = [];
+let lastOpen: Movement[] = [];
 
 function RecordRow({ row }: { row: PrRow }) {
   const byLoad = trendsByLoad(row.history);
@@ -52,16 +52,20 @@ export function RecordList({ rows }: { rows: PrRow[] }) {
   if (!rows.length) return <div className="card empty">No records yet — log a session to start tracking.</div>;
 
   const byName = [...rows].sort((a, b) => a.canonical_name.localeCompare(b.canonical_name));
-  const toggle = (key: SectionKey) => {
+  const toggle = (key: Movement) => {
     setOpen(open.includes(key) ? open.filter((k) => k !== key) : [...open, key]);
   };
   const lastDate = (r: PrRow) => r.history[r.history.length - 1].date;
-  // A row is for a number that can go up. Everything else is only listed by name.
-  const hasRow = (r: PrRow) => r.is_key || hasProgressed(r.history);
+  const group = (r: PrRow) => movementOf(r.canonical_name, r.region);
+  // A row is for a number that can go up on a lift still in use. The rest are listed
+  // under Other by name, tagged with the group they would have been in.
+  const hasRow = (r: PrRow) =>
+    !isRetired(r.canonical_name) && group(r) !== "other" && (r.is_key || hasProgressed(r.history));
   const tracked = byName.filter(hasRow);
-  const also = byName.filter((r) => !hasRow(r));
+  const other = byName.filter((r) => !hasRow(r));
+  const tagOf = (r: PrRow) => MOVEMENTS.find((m) => m.key === group(r))?.tag;
   const sections = MOVEMENTS
-    .map((m) => ({ ...m, lifts: tracked.filter((r) => movementOf(r.canonical_name, r.region) === m.key) }))
+    .map((m) => ({ ...m, lifts: tracked.filter((r) => group(r) === m.key) }))
     .filter((s) => s.lifts.length);
 
   return (
@@ -76,16 +80,17 @@ export function RecordList({ rows }: { rows: PrRow[] }) {
           {open.includes(s.key) && s.lifts.map((row) => <RecordRow key={row.exercise_id} row={row} />)}
         </details>
       ))}
-      {also.length > 0 && (
-        <details className="card pr-section" open={open.includes("also")}>
-          <summary className="pr-section-head" onClick={(e) => { e.preventDefault(); toggle("also"); }}>
-            <h2>Also trained</h2>
-            <span className="dim pr-section-caption">{also.length} {also.length === 1 ? "lift" : "lifts"}, last done</span>
+      {other.length > 0 && (
+        <details className="card pr-section" open={open.includes("other")}>
+          <summary className="pr-section-head" onClick={(e) => { e.preventDefault(); toggle("other"); }}>
+            <h2>Other</h2>
+            <span className="dim pr-section-caption">{other.length} {other.length === 1 ? "lift" : "lifts"}, last done</span>
           </summary>
-          {open.includes("also") && also.map((r) => (
-            <div className="pr-also" key={r.exercise_id}>
+          {open.includes("other") && other.map((r) => (
+            <div className="pr-other" key={r.exercise_id}>
               <Link href={`/exercise/${encodeURIComponent(r.canonical_name)}`} className="pr-name">{r.canonical_name}</Link>
-              <span className="dim">{fmtDay(lastDate(r))}</span>
+              {tagOf(r) && <span className="pr-tag">{tagOf(r)}</span>}
+              <span className="dim pr-date">{fmtDay(lastDate(r))}</span>
             </div>
           ))}
         </details>

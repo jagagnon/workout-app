@@ -11,6 +11,7 @@ import type { HistoryPoint } from "../../lib/progress";
 import type { PlanRow } from "../../lib/plans";
 import type { LoadType, MetricType, PlanItem } from "../../lib/types";
 import { fmtDay } from "../../lib/date-format";
+import { isRetired } from "../../lib/retired";
 
 export interface RegistryRow {
   id: number;
@@ -262,7 +263,7 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
   // hides an exercise outright.
   const visibleExercises = useMemo(() => {
     return registry
-      .filter((r) => !r.accessory)
+      .filter((r) => !r.accessory && !isRetired(r.canonical_name))
       .filter((r) => r.region == null || r.region === "core" || r.region === region)
       .slice()
       .sort((a, b) => a.canonical_name.localeCompare(b.canonical_name));
