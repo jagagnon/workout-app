@@ -1,5 +1,5 @@
 "use client";
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import Link from "next/link";
 import { Sparkline } from "./Sparkline";
 import { clusterByFamily } from "../../lib/family-groups";
@@ -84,6 +84,11 @@ function currentFor(row: PrRow, bucket: Bucket, start: number): number {
   return row.max_metric == null ? start : Number(row.max_metric);
 }
 
+// Which sections are open, kept while the app stays loaded. Coming back from an
+// exercise rebuilds this list, and a list that came back collapsed would be too
+// short to hold the scroll position. Only ever written in the browser.
+let lastOpen: Bucket[] = [];
+
 const fmtDate = (d: string) => fmtDay(d);
 
 function RecordRow({ row, bucket, start, current, fmt }: {
@@ -111,6 +116,7 @@ function RecordRow({ row, bucket, start, current, fmt }: {
 }
 
 export function RecordList({ rows }: { rows: PrRow[] }) {
+  const [open] = useState(lastOpen);
   if (!rows.length) return <div className="card empty">No records yet — log a session to start tracking.</div>;
 
   // rows arrive key-lifts-first from the query; Map preserves that within each section.
@@ -137,7 +143,13 @@ export function RecordList({ rows }: { rows: PrRow[] }) {
   return (
     <>
       {sections.map((s) => (
-        <details className="card pr-section" key={s.bucket}>
+        <details
+          className="card pr-section" key={s.bucket} open={open.includes(s.bucket)}
+          onToggle={(e) => {
+            const rest = lastOpen.filter((b) => b !== s.bucket);
+            lastOpen = e.currentTarget.open ? [...rest, s.bucket] : rest;
+          }}
+        >
           <summary className="pr-section-head">
             <h2>{s.title}</h2>
             <span className="dim pr-section-caption">{s.clustered.length} {s.clustered.length === 1 ? "lift" : "lifts"}, {s.caption}</span>
