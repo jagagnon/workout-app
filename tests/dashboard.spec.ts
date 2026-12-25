@@ -41,15 +41,31 @@ test("an exercise page opens from the PR board", async ({ page }) => {
   await expect(page.getByText("Progression")).toBeVisible();
 });
 
-test("today's card starts the planned session, and the menu stays off the log page", async ({ page }) => {
+test("today's card starts the planned session, and the menu stays on the log page", async ({ page }) => {
   await page.goto("/");
   const today = await page.evaluate(() => new Date().toLocaleDateString("en-CA"));
   await page.request.post("/api/plan", { data: { date: today, region: "L", stimulus: "Volume", body: "B1: Dips 3x8" } });
   await page.reload();
   await expect(page.getByRole("heading", { name: "Today: Lower, Volume" })).toBeVisible();
   await page.getByRole("link", { name: "Start session" }).click();
-  await expect(page.getByRole("heading", { name: "Lower, Volume" })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Main" })).toHaveCount(0);
+  await expect(page.locator(".page-head")).toContainText("Lower, Volume");
+  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+});
+
+test("the title and first card stay put between tabs", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const spots: number[][] = [];
+  for (const tab of ["Home", "Log a session", "Records", "Sessions"]) {
+    await page.getByRole("link", { name: tab, exact: true }).click();
+    await expect(page.getByRole("link", { name: tab, exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(tab === "Home" ? "Muscle-up project" : tab.split(" ")[0]);
+    spots.push(await page.evaluate(() => {
+      const head = document.querySelector(".page-head")!;
+      return [head.querySelector("h1")!.getBoundingClientRect().top, head.getBoundingClientRect().bottom];
+    }));
+  }
+  for (const s of spots) expect(s).toEqual(spots[0]);
 });
 
 test("no page is wider than a phone", async ({ page }) => {

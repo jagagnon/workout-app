@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { PageHead } from "../../components/PageHead";
 import { exerciseProgression } from "../../../lib/progress";
 import { STIMULI } from "../../../lib/types";
 import { StimulusProgressionChart } from "../../components/StimulusProgressionChart";
@@ -47,10 +47,7 @@ export default async function ExercisePage({ params }: { params: Promise<{ id: s
 
   return (
     <main className="page">
-      <header className="page-head">
-        <Link href="/prs" className="back">&larr; Records</Link>
-        <h1>{name}</h1>
-      </header>
+      <PageHead title={name}>{data.length} {data.length === 1 ? "session" : "sessions"}</PageHead>
       <section className="card">
         <h2>{splitByStimulus ? "Progression, load by stimulus" : "Progression"}</h2>
         <StimulusProgressionChart data={data} splitByStimulus={splitByStimulus} />

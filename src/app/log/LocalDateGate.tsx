@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { PageHead } from "../components/PageHead";
 import { calendarDate } from "../../lib/calendar-date";
 
 // The server does not know the browser's zone. Until the URL carries a
@@ -14,9 +15,8 @@ export function LocalDateGate() {
   }, []);
 
   return (
-    <main className="page log-page">
-      <header className="page-head"><h1>Log</h1></header>
-      <p className="empty">Loading today&rsquo;s session…</p>
+    <main className="page">
+      <PageHead title="Log">Loading today&rsquo;s session…</PageHead>
     </main>
   );
 }

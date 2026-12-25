@@ -1,3 +1,4 @@
+import { PageHead } from "../components/PageHead";
 import { recentSessions } from "../../lib/progress";
 import { formatLoad } from "../../lib/load";
 import { SetResult } from "../components/SetResult";
@@ -19,7 +20,7 @@ export default async function SessionsPage() {
 
   return (
     <main className="page">
-      <header className="page-head"><h1>Sessions</h1></header>
+      <PageHead title="Sessions">{sess.length ? `Last ${sess.length}, newest first` : "None logged yet"}</PageHead>
       <section className="card">
         {sess.length === 0 ? (
           <div className="empty">No sessions yet. Say &ldquo;log my session&rdquo; to Claude and refresh.</div>
