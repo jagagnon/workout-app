@@ -17,14 +17,17 @@ export default async function Home() {
     muscleUpLadder(), recentCalendar(), muscleUpContext(), roadmapAchieved(), plansAroundToday(),
   ]);
 
-  const ladder = (ladderRaw as Array<{ date: unknown; load_value: number | null; metric_value: number }>)
-    .filter((r) => r.load_value != null)
+  const ladder = (ladderRaw as Array<{ date: unknown; load_value: number | null; load_type: string; metric_value: number }>)
+    // Bodyweight is stored without a load. It is the goal, so it plots at 0.
+    .filter((r) => r.load_value != null || (r.load_type === "bodyweight" && Number(r.metric_value) > 0))
     .map((r) => ({
       t: new Date(r.date as string).getTime(),
       label: fmtDay(r.date as string),
-      kg: Number(r.load_value),
+      kg: Number(r.load_value ?? 0),
       reps: Number(r.metric_value),
-    }));
+    }))
+    // Within a day the least assisted set comes last, so it is the one shown.
+    .sort((a, b) => a.t - b.t || a.kg - b.kg);
   const last = ladder.length ? ladder[ladder.length - 1] : null;
   const days = daysUntil(new Date(`${GOAL}T00:00:00Z`));
 
