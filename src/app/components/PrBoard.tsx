@@ -22,7 +22,7 @@ export function PrBoard({ rows }: { rows: Record<string, unknown>[] }) {
             {/* Assist is stored negative; the column reads as "kg of assistance", so
                 show magnitude to match the Current Assist stat rather than "-25". */}
             <td className={r.min_assist_load == null ? "dash" : "assist"}>
-              {r.min_assist_load == null ? "—" : `${Math.abs(Number(r.min_assist_load))}`}
+              {r.min_assist_load == null ? "—" : Math.abs(Number(r.min_assist_load)) || "none"}
             </td>
             {/* One real set, not a lifetime high-water mark: the reps and the load
                 they were done at travel together, so the row can't imply a set
@@ -34,7 +34,7 @@ export function PrBoard({ rows }: { rows: Record<string, unknown>[] }) {
                   {r.best_load != null && (
                     <span className="pr-at">
                       {" @ "}
-                      {Number(r.best_load) > 0 ? "+" : ""}{Number(r.best_load)}
+                      {Number(r.best_load) === 0 ? "BW" : `${Number(r.best_load) > 0 ? "+" : ""}${Number(r.best_load)}`}
                     </span>
                   )}
                 </>
