@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-const signed = (v: number) => (v === 0 ? "BW" : v > 0 ? `+${v}` : `${v}`);
+const fmtKg = (v: number) => (v === 0 ? "BW" : `${v}`);
 
 function topLoad(r: Record<string, unknown>): number | null {
   const v = r.max_added_load ?? r.min_assist_load;
@@ -22,8 +22,8 @@ export function PrBoard({ rows }: { rows: Record<string, unknown>[] }) {
         {rows.map((r, i) => (
           <tr key={i}>
             <td><Link href={`/exercise/${encodeURIComponent(String(r.canonical_name))}`}>{String(r.canonical_name)}</Link></td>
-            {/* Signed like every other load: added weight is +, assist is a minus. */}
-            <td className={topLoad(r) == null ? "dash" : "add"}>{topLoad(r) == null ? "—" : signed(topLoad(r)!)}</td>
+            {/* Only assist takes a sign, a minus, as in the lists below. */}
+            <td className={topLoad(r) == null ? "dash" : "add"}>{topLoad(r) == null ? "—" : fmtKg(topLoad(r)!)}</td>
             {/* One real set, not a lifetime high-water mark: the reps and the load
                 they were done at travel together, so the row can't imply a set
                 that never happened. */}
@@ -34,7 +34,7 @@ export function PrBoard({ rows }: { rows: Record<string, unknown>[] }) {
                   {r.best_load != null && (
                     <span className="pr-at">
                       {" @ "}
-                      {signed(Number(r.best_load))}
+                      {fmtKg(Number(r.best_load))}
                     </span>
                   )}
                 </>
