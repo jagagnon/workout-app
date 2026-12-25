@@ -19,7 +19,7 @@
   --shadow-card: 0 1px 2px rgba(20, 30, 40, 0.1);
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
 
-  --font-body: "Karla", system-ui, sans-serif;
+  --font-body: "Bricolage Grotesque", system-ui, sans-serif;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -55,7 +55,7 @@ a { color: inherit; text-decoration: none; }
 
 /* ---- page shell ---- */
 .page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; max-width: 560px; margin: 0 auto; padding: 18px 14px 92px; }
-.page-head h1 { font-size: 24px; line-height: 1.2; }
+.page-head h1 { font-size: 24px; font-weight: 800; line-height: 1.2; }
 .dim { font-size: 14px; color: var(--text-dim); }
 
 .card { display: block; background: var(--surface); border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: 16px; }
@@ -79,7 +79,7 @@ a { color: inherit; text-decoration: none; }
 /* ---- dashboard ---- */
 .today-card { display: grid; gap: 14px; min-height: 121px; align-content: center; }
 .stats { display: flex; justify-content: space-between; gap: 16px; margin: 8px 0 4px; }
-.stats strong { display: block; font-size: 34px; line-height: 1.1; letter-spacing: -0.02em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.stats strong { display: block; font-size: 34px; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .stat-meta { margin-top: 6px; }
 .step { margin-top: 14px; }
 .step b { font-size: 18px; }
