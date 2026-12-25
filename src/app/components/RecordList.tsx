@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Sparkline } from "./Sparkline";
 import { MOVEMENTS, movementOf, type Movement } from "../../lib/movement";
-import { bestSet, fmtLoad, fmtMetric, trendsByLoad, trendValue, type HistoryPoint } from "../../lib/record-rows";
+import { fmtDay } from "../../lib/date-format";
+import { bestSet, fmtLoad, fmtMetric, isProgressing, trendsByLoad, trendValue, type HistoryPoint } from "../../lib/record-rows";
 
 type PrRow = {
   exercise_id: number;
@@ -16,7 +17,8 @@ type PrRow = {
 // Which sections are open, kept while the app stays loaded. Coming back from an
 // exercise rebuilds this list, and a list that came back collapsed would be too
 // short to hold the scroll position. Only ever written in the browser.
-let lastOpen: Movement[] = [];
+type SectionKey = Movement | "also";
+let lastOpen: SectionKey[] = [];
 
 function RecordRow({ row }: { row: PrRow }) {
   const byLoad = trendsByLoad(row.history);
@@ -50,11 +52,17 @@ export function RecordList({ rows }: { rows: PrRow[] }) {
   if (!rows.length) return <div className="card empty">No records yet — log a session to start tracking.</div>;
 
   const byName = [...rows].sort((a, b) => a.canonical_name.localeCompare(b.canonical_name));
-  const toggle = (key: Movement) => {
+  const toggle = (key: SectionKey) => {
     setOpen(open.includes(key) ? open.filter((k) => k !== key) : [...open, key]);
   };
+  const lastDate = (r: PrRow) => r.history[r.history.length - 1].date;
+  const asOf = rows.map(lastDate).reduce((a, b) => (a > b ? a : b));
+  // A row is for a number that can go up. Everything else is only listed by name.
+  const hasRow = (r: PrRow) => r.is_key || isProgressing(r.history, asOf);
+  const tracked = byName.filter(hasRow);
+  const also = byName.filter((r) => !hasRow(r));
   const sections = MOVEMENTS
-    .map((m) => ({ ...m, lifts: byName.filter((r) => movementOf(r.canonical_name, r.region) === m.key) }))
+    .map((m) => ({ ...m, lifts: tracked.filter((r) => movementOf(r.canonical_name, r.region) === m.key) }))
     .filter((s) => s.lifts.length);
 
   return (
@@ -69,6 +77,20 @@ export function RecordList({ rows }: { rows: PrRow[] }) {
           {open.includes(s.key) && s.lifts.map((row) => <RecordRow key={row.exercise_id} row={row} />)}
         </details>
       ))}
+      {also.length > 0 && (
+        <details className="card pr-section" open={open.includes("also")}>
+          <summary className="pr-section-head" onClick={(e) => { e.preventDefault(); toggle("also"); }}>
+            <h2>Also trained</h2>
+            <span className="dim pr-section-caption">{also.length} {also.length === 1 ? "lift" : "lifts"}, last done</span>
+          </summary>
+          {open.includes("also") && also.map((r) => (
+            <div className="pr-also" key={r.exercise_id}>
+              <Link href={`/exercise/${encodeURIComponent(r.canonical_name)}`} className="pr-name">{r.canonical_name}</Link>
+              <span className="dim">{fmtDay(lastDate(r))}</span>
+            </div>
+          ))}
+        </details>
+      )}
     </>
   );
 }
