@@ -1,8 +1,8 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces, Karla } from "next/font/google";
+import { Karla } from "next/font/google";
+import { TabBar } from "./components/TabBar";
 import "./globals.css";
 
-const display = Fraunces({ subsets: ["latin"], variable: "--font-display" });
 const body = Karla({ subsets: ["latin"], variable: "--font-body" });
 
 export const metadata: Metadata = {
@@ -14,8 +14,11 @@ export const viewport: Viewport = { themeColor: "#eceef0" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${display.variable} ${body.variable}`}>
-      <body>{children}</body>
+    <html lang="en" className={body.variable}>
+      <body>
+        {children}
+        <TabBar />
+      </body>
     </html>
   );
 }

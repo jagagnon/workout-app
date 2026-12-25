@@ -14,13 +14,9 @@ export function LocalDateGate() {
   }, []);
 
   return (
-    <main className="wrap log-page">
-      <header className="topbar">
-        <div>
-          <h1 className="wordmark" style={{ fontSize: "clamp(28px, 6vw, 44px)" }}>Log</h1>
-        </div>
-      </header>
-      <p className="empty center">Loading today&rsquo;s session…</p>
+    <main className="page log-page">
+      <header className="page-head"><h1>Log</h1></header>
+      <p className="empty">Loading today&rsquo;s session…</p>
     </main>
   );
 }

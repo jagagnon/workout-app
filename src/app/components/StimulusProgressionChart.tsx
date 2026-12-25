@@ -36,6 +36,7 @@ function MetricTip({ active, payload, unit }: { active?: boolean; payload?: Arra
   );
 }
 
+const TICK = { fontSize: 13, fill: "var(--text-dim)" };
 const fmtTick = (t: number) => fmtDay(t);
 
 function MiniChart({ data, tickFormatter, tooltip }: {
@@ -44,7 +45,9 @@ function MiniChart({ data, tickFormatter, tooltip }: {
   tooltip: React.ReactElement;
 }) {
   const vals = data.map((d) => d.v);
-  const min = Math.floor((Math.min(0, ...vals) - 5) / 10) * 10;
+  // Only assisted lifts go below zero.
+  const low = Math.min(0, ...vals);
+  const min = low < 0 ? Math.floor((low - 5) / 10) * 10 : 0;
   const max = Math.max(10, Math.ceil((Math.max(0, ...vals) + 5) / 10) * 10);
   const ticks: number[] = [];
   for (let t = min; t <= max; t += 10) ticks.push(t);
@@ -65,12 +68,13 @@ function MiniChart({ data, tickFormatter, tooltip }: {
           domain={["dataMin", "dataMax"]}
           ticks={data.map((d) => d.t)}
           tickFormatter={fmtTick}
+          tick={TICK}
           tickLine={false}
           axisLine={{ stroke: "var(--line)" }}
           minTickGap={24}
           padding={{ left: 20, right: 20 }}
         />
-        <YAxis domain={[min, max]} ticks={ticks} tickFormatter={tickFormatter} tickLine={false} axisLine={false} width={56} allowDecimals={false} interval={0} />
+        <YAxis domain={[min, max]} ticks={ticks} tickFormatter={tickFormatter} tick={TICK} tickLine={false} axisLine={false} width={56} allowDecimals={false} interval={0} />
         <Tooltip content={tooltip} cursor={{ stroke: "var(--line-bright)" }} />
         <Area type="monotone" dataKey="v" stroke="none" fill="url(#stimFill)" isAnimationActive={false} />
         <Line
@@ -78,8 +82,8 @@ function MiniChart({ data, tickFormatter, tooltip }: {
           dataKey="v"
           stroke="var(--accent)"
           strokeWidth={2.5}
-          dot={{ r: 3, fill: "var(--accent)", stroke: "var(--bg)", strokeWidth: 1.5 }}
-          activeDot={{ r: 5, fill: "var(--accent)", stroke: "var(--bg)", strokeWidth: 2 }}
+          dot={{ r: 3, fill: "var(--accent)", stroke: "var(--surface)", strokeWidth: 1.5 }}
+          activeDot={{ r: 5, fill: "var(--accent)", stroke: "var(--surface)", strokeWidth: 2 }}
           connectNulls
         />
       </AreaChart>

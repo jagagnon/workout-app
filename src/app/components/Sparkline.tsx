@@ -43,7 +43,7 @@ export function Sparkline({ data, fmt, height = 36 }: {
           stroke="var(--accent)"
           strokeWidth={2}
           dot={false}
-          activeDot={{ r: 3.5, fill: "var(--accent)", stroke: "var(--bg)", strokeWidth: 1.5 }}
+          activeDot={{ r: 3.5, fill: "var(--accent)", stroke: "var(--surface)", strokeWidth: 1.5 }}
           isAnimationActive={false}
         />
       </AreaChart>

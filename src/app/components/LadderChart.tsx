@@ -1,6 +1,6 @@
 "use client";
 import {
-  AreaChart, Area, Line, LabelList, XAxis, YAxis, ReferenceLine, Tooltip, ResponsiveContainer,
+  LineChart, Line, LabelList, XAxis, YAxis, ReferenceLine, Tooltip, ResponsiveContainer,
 } from "recharts";
 import { fmtDay } from "../../lib/date-format";
 
@@ -25,61 +25,44 @@ const fmtTick = (t: number) => fmtDay(t);
 
 export function LadderChart({ data }: { data: Pt[] }) {
   if (!data.length) {
-    return <div className="empty center">No muscle-up sessions logged yet.<br />Log one to start the ladder.</div>;
+    return <div className="empty">No muscle-up sessions logged yet. Log one to start the chart.</div>;
   }
   const vals = data.map((d) => d.kg);
-  const min = Math.floor((Math.min(0, ...vals) - 5) / 10) * 10;
-  const max = Math.max(10, Math.ceil((Math.max(0, ...vals) + 5) / 10) * 10);
-  const ticks: number[] = [];
-  for (let t = min; t <= max; t += 10) ticks.push(t);
+  const min = Math.min(...vals), max = Math.max(0, ...vals);
+  const ends = [...new Set([data[0].t, data[data.length - 1].t])];
   return (
-    <ResponsiveContainer width="100%" height={300}>
-      <AreaChart data={data} margin={{ top: 20, right: 14, bottom: 4, left: 8 }}>
-        <defs>
-          {/* The assist is negative, so this area is bounded ABOVE by the bodyweight line
-              and below by the trace. A fade to zero opacity therefore dissolves the edge
-              that carries the data and leaves a slab with a false flat bottom — keep both
-              stops opaque enough that the curve stays the shape you read. */}
-          <linearGradient id="ladderFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--accent)" stopOpacity={0.2} />
-            <stop offset="100%" stopColor="var(--accent)" stopOpacity={0.12} />
-          </linearGradient>
-        </defs>
+    <ResponsiveContainer width="100%" height={170}>
+      <LineChart data={data} margin={{ top: 18, right: 0, bottom: 0, left: 0 }}>
         {/* Spaced by real elapsed time: a 17-day layoff must not read like a 2-day turnaround. */}
         <XAxis
-          dataKey="t"
-          type="number"
-          scale="time"
-          domain={["dataMin", "dataMax"]}
-          ticks={data.map((d) => d.t)}
-          tickFormatter={fmtTick}
-          tickLine={false}
-          axisLine={{ stroke: "var(--line)" }}
-          minTickGap={24}
-          padding={{ left: 20, right: 20 }}
+          dataKey="t" type="number" scale="time" domain={["dataMin", "dataMax"]}
+          ticks={ends} interval={0} tickFormatter={fmtTick} tick={{ fontSize: 13, fill: "var(--text-dim)" }} tickLine={false} axisLine={false}
+          padding={{ left: 24, right: 24 }}
         />
-        <YAxis domain={[min, max]} ticks={ticks} tickFormatter={(v) => `${v}kg`} tickLine={false} axisLine={false} width={56} allowDecimals={false} interval={0} />
+        <YAxis hide domain={[min - (max - min || 10) * 0.3, max]} />
         <ReferenceLine
-          y={0}
-          stroke="var(--ref)"
-          strokeDasharray="5 5"
-          strokeOpacity={0.85}
-          label={{ value: "BODYWEIGHT", position: "insideBottomRight", fill: "var(--ref)", fontSize: 9, letterSpacing: 1 }}
+          y={0} stroke="var(--ref)" strokeDasharray="4 4"
+          label={{ value: "Goal: no assist", position: "insideBottomLeft", offset: 4, fill: "var(--ref)", fontSize: 13 }}
         />
         <Tooltip content={<Tip />} cursor={{ stroke: "var(--line-bright)" }} />
-        <Area type="monotone" dataKey="kg" stroke="none" fill="url(#ladderFill)" isAnimationActive={false} />
         <Line
-          type="monotone"
-          dataKey="kg"
-          stroke="var(--accent)"
-          strokeWidth={2.5}
-          dot={{ r: 3, fill: "var(--accent)", stroke: "var(--bg)", strokeWidth: 1.5 }}
-          activeDot={{ r: 5, fill: "var(--accent)", stroke: "var(--bg)", strokeWidth: 2 }}
+          type="linear" dataKey="kg" stroke="var(--accent)" strokeWidth={2.5} isAnimationActive={false}
+          dot={{ r: 3, fill: "var(--accent)", stroke: "none" }}
+          activeDot={{ r: 5, fill: "var(--accent)", stroke: "var(--surface)", strokeWidth: 2 }}
         >
-          {/* Load alone hides reps gained at a fixed assist — annotate each session. */}
-          <LabelList dataKey="reps" position="top" offset={10} fill="var(--text-dim)" fontSize={10} />
+          {/* Only the two ends are labelled; tap a point for its reps. */}
+          <LabelList
+            dataKey="kg"
+            content={({ x, y, index, value }) =>
+              index === 0 || index === data.length - 1 ? (
+                // The line climbs to the right, so below the start and above the end are clear.
+                <text x={Number(x)} y={Number(y) + (index === 0 ? 20 : -10)} textAnchor="middle" fontSize={13} fontWeight={700} fill="var(--text)">
+                  {Math.abs(Number(value))} kg
+                </text>
+              ) : null}
+          />
         </Line>
-      </AreaChart>
+      </LineChart>
     </ResponsiveContainer>
   );
 }

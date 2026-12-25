@@ -1,27 +1,17 @@
 "use client";
 
+import { storedKey } from "../../lib/calendar-date";
 import { fmtDayWeekday } from "../../lib/date-format";
 import { useLocalCalendarDate } from "./useLocalCalendarDate";
 
 const WEEKS = 3;
 const DOW_LABELS = ["M", "T", "W", "T", "F", "S", "S"];
 
-type CalendarRow = { date: unknown; region: string | null; type: string | null; rpe: number | null };
+export type CalendarRow = { date: unknown; region: string | null; type: string | null; rpe: number | null };
 
 function utcDateFromKey(key: string): Date {
   const [y, m, d] = key.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d));
-}
-
-// Session dates are calendar keys (a date column, or midnight UTC). Read that
-// day back. Do not reinterpret it in the browser's zone.
-function storedKey(value: unknown): string {
-  if (value instanceof Date) return value.toISOString().slice(0, 10);
-  const s = String(value);
-  const m = /^(\d{4}-\d{2}-\d{2})/.exec(s);
-  if (m) return m[1];
-  const d = new Date(s);
-  return Number.isNaN(d.getTime()) ? s : d.toISOString().slice(0, 10);
 }
 
 function addDays(d: Date, n: number): Date {
@@ -61,7 +51,7 @@ export function WorkoutCalendar({ rows }: { rows: CalendarRow[] }) {
   // Null until the browser zone is known, so the server HTML doesn't highlight
   // the UTC day and then disagree with hydration.
   const todayKey = useLocalCalendarDate();
-  if (!todayKey) return <div className="cal" />;
+  if (!todayKey) return <h2>Last {WEEKS} weeks</h2>;
 
   const today = utcDateFromKey(todayKey);
   const firstMonday = addDays(mondayOf(today), -(WEEKS - 1) * 7);
@@ -74,50 +64,44 @@ export function WorkoutCalendar({ rows }: { rows: CalendarRow[] }) {
     byDay.set(key, list);
   }
 
-  const weekRows = Array.from({ length: WEEKS }, (_, w) => {
+  const days = Array.from({ length: WEEKS }, (_, w) => {
     const weekStart = addDays(firstMonday, w * 7);
     const days = Array.from({ length: 7 }, (_, d) => {
       const date = addDays(weekStart, d);
       const key = isoDay(date);
       return { date, key, sessions: byDay.get(key) ?? [], isFuture: key > todayKey, isToday: key === todayKey };
     });
-    const count = (region: "U" | "L") =>
-      days.reduce((n, d) => n + d.sessions.filter((s) => s.region === region).length, 0);
-    return { days, uCount: count("U"), lCount: count("L") };
-  });
+    return days;
+  }).flat();
+  const total = days.reduce((n, d) => n + d.sessions.length, 0);
 
   return (
-    <div className="cal">
-      <div className="cal-head">
-        <div className="cal-dow">
-          {DOW_LABELS.map((l, i) => <span key={i}>{l}</span>)}
-        </div>
-        <div className="cal-head-spacer" />
+    <>
+      <div className="card-head">
+        <h2>Last {WEEKS} weeks</h2>
+        <span className="dim">{total} {total === 1 ? "session" : "sessions"}</span>
       </div>
-      {weekRows.map((wk, i) => (
-        <div className="cal-week" key={i}>
-          <div className="cal-days">
-            {wk.days.map((d) => (
-              <div className={`cal-day${dayClass(d)}`} key={d.key}>
-                {d.date.getUTCDate()}
-                {d.sessions.length > 0 && (
-                  <div className="cal-tip">
-                    {d.sessions.map((s, j) => (
-                      <div key={j}>
-                        {fmtTip.format(d.date)}
-                        {" · "}{s.region === "U" ? "Upper" : s.region === "L" ? "Lower" : "—"}
-                        {s.type && ` · ${s.type}`}
-                        {s.rpe != null && ` · RPE ${s.rpe}`}
-                      </div>
-                    ))}
+      <div className="cal">
+        {DOW_LABELS.map((l, i) => <span className="cal-dow" key={i}>{l}</span>)}
+        {days.map((d) => (
+          <div className={`cal-day${dayClass(d)}`} key={d.key}>
+            {d.date.getUTCDate()}
+            {d.sessions.length > 0 && (
+              <div className="cal-tip">
+                {d.sessions.map((s, j) => (
+                  <div key={j}>
+                    {fmtTip.format(d.date)}
+                    {" · "}{s.region === "U" ? "Upper" : s.region === "L" ? "Lower" : "—"}
+                    {s.type && ` · ${s.type}`}
+                    {s.rpe != null && ` · RPE ${s.rpe}`}
                   </div>
-                )}
+                ))}
               </div>
-            ))}
+            )}
           </div>
-          <div className="cal-count">U {wk.uCount} · L {wk.lCount}</div>
-        </div>
-      ))}
-    </div>
+        ))}
+      </div>
+      <div className="cal-key dim"><span><i className="u" />Upper</span><span><i className="l" />Lower</span></div>
+    </>
   );
 }

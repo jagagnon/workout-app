@@ -46,15 +46,13 @@ export default async function ExercisePage({ params }: { params: Promise<{ id: s
   const splitByStimulus = shouldSplitByStimulus(raw);
 
   return (
-    <main className="wrap">
-      <header className="topbar rise">
-        <div>
-          <Link href="/" className="back">&larr; Dashboard</Link>
-          <h1 className="wordmark" style={{ fontSize: "clamp(28px, 6vw, 44px)" }}>{name}</h1>
-        </div>
+    <main className="page">
+      <header className="page-head">
+        <Link href="/prs" className="back">&larr; Records</Link>
+        <h1>{name}</h1>
       </header>
-      <section className="card rise" style={{ animationDelay: "70ms" }}>
-        <div className="card-title">{splitByStimulus ? "Progression · load by stimulus" : "Progression"}</div>
+      <section className="card">
+        <h2>{splitByStimulus ? "Progression, load by stimulus" : "Progression"}</h2>
         <StimulusProgressionChart data={data} splitByStimulus={splitByStimulus} />
       </section>
     </main>

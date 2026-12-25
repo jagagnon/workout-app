@@ -80,6 +80,17 @@ export async function plansForDate(date: string): Promise<PlanRow[]> {
   `) as unknown as PlanRow[];
 }
 
+// Yesterday to tomorrow, so the browser can pick its own calendar day. Newest
+// first, which is the order /log opens them in.
+export async function plansAroundToday() {
+  return (await sql`
+    select date, region, stimulus
+    from plan
+    where date between current_date - 1 and current_date + 1
+    order by created_at desc
+  `) as unknown as Array<Pick<PlanRow, "date" | "region" | "stimulus">>;
+}
+
 function createdAtMs(value: string | Date | null | undefined): number {
   if (value == null || value === "") return 0;
   const t = value instanceof Date ? value.getTime() : Date.parse(value);

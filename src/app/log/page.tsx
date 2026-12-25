@@ -5,7 +5,7 @@ import { parsePlanBody, extractPreface } from "../../lib/plan-body";
 import { matchExercise, type ExerciseRow } from "../../lib/exercises";
 import { recentPerExercise } from "../../lib/progress";
 import { isCalendarDate } from "../../lib/calendar-date";
-import { fmtDay } from "../../lib/date-format";
+import { fmtDayLong } from "../../lib/date-format";
 import { UPPER_WARMUP } from "../../lib/warmup";
 import { LogForm, type RegistryRow } from "./LogForm";
 import { LocalDateGate } from "./LocalDateGate";
@@ -69,16 +69,14 @@ export default async function LogPage({
   const history = await recentPerExercise(items.map((i) => i.exercise).filter(Boolean));
 
   return (
-    <main className="wrap log-page">
-      <header className="topbar rise">
-        <div>
-          <Link href="/" className="back">&larr; Dashboard</Link>
-          <div className="kicker">{fmtDay(date)}</div>
-          <h1>{region === "U" ? "Upper" : "Lower"}{plan?.stimulus ? `, ${plan.stimulus}` : ""}</h1>
-        </div>
+    <main className="page log-page">
+      <header className="page-head">
+        <Link href="/" className="back">&larr; Home</Link>
+        <h1>{region === "U" ? "Upper" : "Lower"}{plan?.stimulus ? `, ${plan.stimulus}` : ""}</h1>
+        <p className="dim">{fmtDayLong(date)}</p>
       </header>
       {planRegions.length > 1 && (
-        <div className="log-seg" style={{ marginBottom: 18 }} role="group" aria-label="Session">
+        <div className="log-seg" role="group" aria-label="Session">
           {planRegions.map((r) => (
             <Link
               key={r}
