@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { PageHead } from "../components/PageHead";
 import { useRouter } from "next/navigation";
 
 export default function LoginPage() {
@@ -35,7 +36,7 @@ export default function LoginPage() {
 
   return (
     <main className="page">
-      <header className="page-head"><h1>Muscle-up project</h1></header>
+      <PageHead title="Muscle-up project">Enter your passcode</PageHead>
       <div className="card">
         <form className="login-form" onSubmit={submit}>
           <label className="login-label" htmlFor="passcode">

@@ -1,3 +1,4 @@
+import { PageHead } from "../components/PageHead";
 import { allExercisePrs, BEST_SET_WINDOW_DAYS, prBoard } from "../../lib/progress";
 import { bestBodyweight, doneUnassisted } from "../../lib/unassisted";
 import { PrBoard } from "../components/PrBoard";
@@ -27,7 +28,7 @@ export default async function RecordsPage() {
 
   return (
     <main className="page">
-      <header className="page-head"><h1>Records</h1></header>
+      <PageHead title="Records">{all.length} {all.length === 1 ? "lift" : "lifts"} logged</PageHead>
       <section className="card">
         <h2>Key lifts</h2>
         <PrBoard rows={key} />

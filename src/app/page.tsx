@@ -1,3 +1,4 @@
+import { PageHead } from "./components/PageHead";
 import Link from "next/link";
 import { muscleUpContext, muscleUpLadder, recentCalendar, roadmapAchieved } from "../lib/progress";
 import { plansAroundToday } from "../lib/plans";
@@ -33,12 +34,7 @@ export default async function Home() {
 
   return (
     <main className="page">
-      <header className="page-head">
-        <h1>Muscle-up project</h1>
-        <LocalDay />
-      </header>
-
-      <TodayCard plans={plans} sessions={calendarRows} />
+      <PageHead title="Muscle-up project"><LocalDay /></PageHead>
 
       <section className="card">
         <h2>Muscle-up</h2>
@@ -68,6 +64,8 @@ export default async function Home() {
       </section>
 
       <section className="card"><Roadmap achieved={achieved} /></section>
+
+      <TodayCard plans={plans} sessions={calendarRows} />
 
       <Link href="/sessions" className="card"><WorkoutCalendar rows={calendarRows} /></Link>
     </main>

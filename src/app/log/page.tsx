@@ -1,3 +1,4 @@
+import { PageHead } from "../components/PageHead";
 import Link from "next/link";
 import { sql } from "../../db/client";
 import { chooseLogPlan, plansForDate } from "../../lib/plans";
@@ -69,12 +70,10 @@ export default async function LogPage({
   const history = await recentPerExercise(items.map((i) => i.exercise).filter(Boolean));
 
   return (
-    <main className="page log-page">
-      <header className="page-head">
-        <Link href="/" className="back">&larr; Home</Link>
-        <h1>{region === "U" ? "Upper" : "Lower"}{plan?.stimulus ? `, ${plan.stimulus}` : ""}</h1>
-        <p className="dim">{fmtDayLong(date)}</p>
-      </header>
+    <main className="page">
+      <PageHead title="Log">
+        {[region === "U" ? "Upper" : "Lower", plan?.stimulus, fmtDayLong(date)].filter(Boolean).join(", ")}
+      </PageHead>
       {planRegions.length > 1 && (
         <div className="log-seg" role="group" aria-label="Session">
           {planRegions.map((r) => (

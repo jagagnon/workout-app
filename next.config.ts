@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // The default corner covers the Home tab.
+  devIndicators: { position: "top-right" },
 };
 
 export default nextConfig;

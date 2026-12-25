@@ -413,6 +413,8 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
       if (!res.ok) { setError((await res.json())?.error ?? `failed (${res.status})`); setBusy(false); return; }
       const json = await res.json();
       setResults(json.results as EntryResult[]);
+      // The other tabs are prefetched; drop those copies so they show this session.
+      if (json.results.some((r: EntryResult) => r.written)) router.refresh();
       // Only a clean sweep clears the form; if anything needs confirmation the
       // cards have to stay put so it can be fixed and re-sent.
       if (json.results.every((r: EntryResult) => r.written)) {
@@ -442,7 +444,7 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
     <>
       {!plan && (
         <p className="empty center">
-          No plan logged for {date}. Add exercises below.
+          Nothing planned. Add exercises below.
         </p>
       )}
       {/* Only when nothing could be parsed out of the body — otherwise the cards
@@ -542,7 +544,7 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
                   window.location.assign("/");
                 }}
               >
-                Dashboard &rarr;
+                Home &rarr;
               </Link>
             </div>
           )}
