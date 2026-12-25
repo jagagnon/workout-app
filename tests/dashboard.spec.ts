@@ -41,6 +41,21 @@ test("an exercise page opens from the PR board", async ({ page }) => {
   await expect(page.getByText("Progression")).toBeVisible();
 });
 
+test("going back from an exercise returns to the same spot on Records", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 360 });
+  await page.goto("/prs");
+  await page.locator(".pr-section-head").first().click();
+  const lift = page.locator(".pr-name").first();
+  await lift.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const y = await page.evaluate(() => window.scrollY);
+  expect(y).toBeGreaterThan(0);
+  await lift.click();
+  await expect(page.getByText("Progression")).toBeVisible();
+  await page.goBack();
+  await expect(lift).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y);
+});
+
 test("today's card starts the planned session, and the menu stays on the log page", async ({ page }) => {
   await page.goto("/");
   const today = await page.evaluate(() => new Date().toLocaleDateString("en-CA"));
