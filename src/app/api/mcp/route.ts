@@ -77,7 +77,7 @@ const mcpHandler = createMcpHandler(
           primary_metric: z.enum(["reps", "seconds", "meters"]).optional(),
           default_load_type: z.enum(["added", "assisted", "external", "bodyweight"]).optional(),
           family: z.string().optional().describe(
-            "Movement-variant group for the PR board (e.g. 'Row', 'Push-up', 'Pull-up', 'Dip') — only set if this is a variation of an existing tracked movement pattern, so it visually clusters with the others.",
+            "Movement-variant group (e.g. 'Row', 'Push-up', 'Pull-up', 'Dip') — only set if this is a variation of an existing tracked movement pattern. Stored for reference; the Records page groups by movement from the name and region.",
           ),
           region: z.enum(["U", "L", "core"]).optional().describe(
             "Which day's /log dropdown this shows up in — 'U' (Upper), 'L' (Lower), or 'core' to appear on both. Leave unset only if genuinely unclear; an unset exercise still shows on every day as a fallback.",

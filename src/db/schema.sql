@@ -71,8 +71,8 @@ alter table session add column if not exists rpe      smallint check (rpe betwee
 alter table session add column if not exists feel     text;
 alter table session add column if not exists mu_note  text;
 
--- Groups movement variants (e.g. "Row", "Push-up") so the PR board can visually
--- cluster them; null means the exercise doesn't share a variant family.
+-- Groups movement variants (e.g. "Row", "Push-up") for reference. Records
+-- groups by movement instead (src/lib/movement.ts); null means the exercise doesn't share a variant family.
 alter table exercise add column if not exists family text;
 
 -- Logged-in-app additions (2026-09-02): the /log form records how many sets were

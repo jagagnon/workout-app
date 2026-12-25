@@ -1,29 +1,26 @@
 "use client";
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { Sparkline } from "./Sparkline";
-import { clusterByFamily } from "../../lib/family-groups";
-import { bucketFor, fmtLoad, fmtMetric, trendsByLoad, trendValue, type Bucket, type HistoryPoint } from "../../lib/record-rows";
+import { MOVEMENTS, movementOf, type Movement } from "../../lib/movement";
+import { fmtLoad, fmtMetric, trendsByLoad, trendValue, type HistoryPoint } from "../../lib/record-rows";
 import { fmtDay } from "../../lib/date-format";
 
 type PrRow = {
   exercise_id: number;
   canonical_name: string;
   is_key: boolean;
-  family: string | null;
+  region: string | null;
   history: HistoryPoint[];
 };
-
-const TITLES: Record<Bucket, string> = { added: "Loaded", reps: "Bodyweight", hold: "Holds", distance: "Carries" };
-const ORDER: Bucket[] = ["reps", "added", "hold", "distance"];
 
 // Which sections are open, kept while the app stays loaded. Coming back from an
 // exercise rebuilds this list, and a list that came back collapsed would be too
 // short to hold the scroll position. Only ever written in the browser.
-let lastOpen: Bucket[] = [];
+let lastOpen: Movement[] = [];
 
-function RecordRow({ row, bucket }: { row: PrRow; bucket: Bucket }) {
-  const byLoad = trendsByLoad(row.history, bucket);
+function RecordRow({ row }: { row: PrRow }) {
+  const byLoad = trendsByLoad(row.history);
   const latest = row.history[row.history.length - 1];
   const spark = row.history
     .map((h) => ({ t: new Date(h.date).getTime(), label: fmtDay(h.date), v: trendValue(h, byLoad) }))
@@ -54,42 +51,29 @@ export function RecordList({ rows }: { rows: PrRow[] }) {
   const [open] = useState(lastOpen);
   if (!rows.length) return <div className="card empty">No records yet — log a session to start tracking.</div>;
 
-  // rows arrive key-lifts-first from the query; Map preserves that within each section.
-  const grouped = new Map<Bucket, PrRow[]>();
-  for (const row of rows) {
-    const bucket = bucketFor(row.history);
-    if (!grouped.has(bucket)) grouped.set(bucket, []);
-    grouped.get(bucket)!.push(row);
-  }
-
-  const sections = ORDER.map((bucket) => {
-    const items = grouped.get(bucket);
-    if (!items?.length) return null;
-    // Cluster same-family exercises together (e.g. all row variations) instead of
-    // straight alphabetical, so the parent movement and its variants read as a group.
-    return { bucket, title: TITLES[bucket], clustered: clusterByFamily(items) };
-  }).filter((s): s is NonNullable<typeof s> => s != null);
+  // Last trained first, so lifts that have dropped out of rotation sink. The sort is
+  // stable: on the same day, the query's order (key lifts, then name) stands.
+  const lastDate = (r: PrRow) => r.history[r.history.length - 1].date;
+  const recent = [...rows].sort((a, b) => lastDate(b).localeCompare(lastDate(a)));
+  const sections = MOVEMENTS
+    .map((m) => ({ ...m, lifts: recent.filter((r) => movementOf(r.canonical_name, r.region) === m.key) }))
+    .filter((s) => s.lifts.length);
 
   return (
     <>
       {sections.map((s) => (
         <details
-          className="card pr-section" key={s.bucket} open={open.includes(s.bucket)}
+          className="card pr-section" key={s.key} open={open.includes(s.key)}
           onToggle={(e) => {
-            const rest = lastOpen.filter((b) => b !== s.bucket);
-            lastOpen = e.currentTarget.open ? [...rest, s.bucket] : rest;
+            const rest = lastOpen.filter((k) => k !== s.key);
+            lastOpen = e.currentTarget.open ? [...rest, s.key] : rest;
           }}
         >
           <summary className="pr-section-head">
             <h2>{s.title}</h2>
-            <span className="dim pr-section-caption">{s.clustered.length} {s.clustered.length === 1 ? "lift" : "lifts"}, latest set</span>
+            <span className="dim pr-section-caption">{s.lifts.length} {s.lifts.length === 1 ? "lift" : "lifts"}, latest set</span>
           </summary>
-          {s.clustered.map(({ item: row, familyHeader }) => (
-            <Fragment key={row.exercise_id}>
-              {familyHeader && <div className="pr-family-title">{familyHeader}</div>}
-              <RecordRow row={row} bucket={s.bucket} />
-            </Fragment>
-          ))}
+          {s.lifts.map((row) => <RecordRow key={row.exercise_id} row={row} />)}
         </details>
       ))}
     </>
