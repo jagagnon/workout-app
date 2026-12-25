@@ -34,7 +34,7 @@ export default async function Home() {
 
   return (
     <main className="page">
-      <PageHead title="Muscle-up project"><LocalDay /></PageHead>
+      <PageHead brand title="Muscle-up project"><LocalDay /></PageHead>
 
       <section className="card">
         <h2>Muscle-up</h2>

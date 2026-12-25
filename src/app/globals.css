@@ -56,6 +56,8 @@ a { color: inherit; text-decoration: none; }
 /* ---- page shell ---- */
 .page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; max-width: 560px; margin: 0 auto; padding: 18px 14px 92px; }
 .page-head h1 { font-size: 24px; font-weight: 800; line-height: 1.2; }
+/* The app's name, not a tab label. Bigger type in the same 28.8px, so the header keeps its height. */
+.page-head.brand h1 { font-size: 34px; line-height: 22.8px; padding-bottom: 6px; letter-spacing: -0.03em; white-space: nowrap; }
 .dim { font-size: 14px; color: var(--text-dim); }
 
 .card { display: block; background: var(--surface); border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: 16px; }
