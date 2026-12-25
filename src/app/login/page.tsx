@@ -36,7 +36,7 @@ export default function LoginPage() {
 
   return (
     <main className="page">
-      <PageHead title="Muscle-up project">Enter your passcode</PageHead>
+      <PageHead brand title="Muscle-up project">Enter your passcode</PageHead>
       <div className="card">
         <form className="login-form" onSubmit={submit}>
           <label className="login-label" htmlFor="passcode">
