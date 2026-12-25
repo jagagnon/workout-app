@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Karla } from "next/font/google";
+import { Bricolage_Grotesque } from "next/font/google";
 import { TabBar } from "./components/TabBar";
 import "./globals.css";
 
-const body = Karla({ subsets: ["latin"], variable: "--font-body" });
+const body = Bricolage_Grotesque({ subsets: ["latin"], axes: ["opsz"], variable: "--font-body" });
 
 export const metadata: Metadata = {
   title: "The Muscle-Up Project",
