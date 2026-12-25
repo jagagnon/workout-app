@@ -3,39 +3,19 @@ export type HistoryPoint = {
   metric_value: number; metric_type: string;
 };
 
-export type Bucket = "added" | "reps" | "hold" | "distance";
-
-function dominant<T>(items: T[], of: (t: T) => string): string | null {
-  const counts = new Map<string, number>();
-  for (const i of items) {
-    const k = of(i);
-    counts.set(k, (counts.get(k) ?? 0) + 1);
-  }
-  let best: { k: string; n: number } | null = null;
-  for (const [k, n] of counts) if (!best || n > best.n) best = { k, n };
-  return best?.k ?? null;
-}
-
 const isLoaded = (h: HistoryPoint) => h.load_type === "added" || h.load_type === "external";
 const isAssisted = (h: HistoryPoint) => h.load_type === "assisted";
 
-// A lift's logged mode isn't fixed: weight sometimes goes on a lift that is otherwise
-// bodyweight, or the reverse. Classify by whichever dominates (ties go to the most
-// recent session), so one outlier can't lock the wrong one in. Assist is bodyweight
-// work with a negative load, not a kind of its own.
-export function bucketFor(history: HistoryPoint[]): Bucket {
+/**
+ * True when the lift's trend is its load (weight added, or assist coming off) rather
+ * than its reps. Weight sometimes goes on a lift that is otherwise bodyweight, so added
+ * load only counts once it dominates; a tie goes to the most recent session.
+ */
+export function trendsByLoad(history: HistoryPoint[]): boolean {
+  if (history.some(isAssisted)) return true;
   const loaded = history.filter(isLoaded).length;
   const rest = history.length - loaded;
-  if (loaded > rest || (loaded > 0 && loaded === rest && isLoaded(history[history.length - 1]))) return "added";
-
-  // Unloaded work is told apart by its unit.
-  const metric = dominant(history, (h) => h.metric_type);
-  return metric === "seconds" ? "hold" : metric === "meters" ? "distance" : "reps";
-}
-
-/** True when the lift's trend is its load (weight added, or assist coming off) rather than its reps. */
-export function trendsByLoad(history: HistoryPoint[], bucket: Bucket): boolean {
-  return bucket === "added" || history.some(isAssisted);
+  return loaded > rest || (loaded > 0 && loaded === rest && isLoaded(history[history.length - 1]));
 }
 
 // A bodyweight set inside a loaded or assisted lift is a real point at 0 kg.
