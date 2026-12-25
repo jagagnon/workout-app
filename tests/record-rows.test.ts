@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fmtLoad, fmtMetric, trendsByLoad, trendValue, type HistoryPoint } from "../src/lib/record-rows";
+import { bestSet, fmtLoad, fmtMetric, trendsByLoad, trendValue, type HistoryPoint } from "../src/lib/record-rows";
 
 const p = (load_type: string, load_value: number | null, metric_value = 5, metric_type = "reps"): HistoryPoint =>
   ({ date: "2026-12-01", load_type, load_value, metric_value, metric_type });
@@ -29,4 +29,14 @@ test("plain bodyweight work trends by its reps, seconds or metres", () => {
 test("added weight is signed and a dumbbell is not", () => {
   assert.equal(fmtLoad(p("added", 7.5)), "+7.5");
   assert.equal(fmtLoad(p("external", 20)), "20");
+});
+
+test("the best set is the heaviest load, then the most reps at it", () => {
+  const h = [p("added", 18.75, 3), p("added", 18.75, 4), p("added", 7.5, 8)];
+  assert.equal(bestSet(h), h[1]);
+  const assisted = [p("assisted", -25, 5), p("assisted", -5, 3), p("assisted", -10, 4), p("bodyweight", null, 0)];
+  assert.equal(bestSet(assisted), assisted[1]);
+  assert.equal(bestSet([...assisted, p("bodyweight", null, 1)]).load_type, "bodyweight");
+  const reps = [p("bodyweight", null, 12), p("bodyweight", null, 16), p("bodyweight", null, 9)];
+  assert.equal(bestSet(reps), reps[1]);
 });

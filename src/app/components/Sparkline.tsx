@@ -1,53 +1,27 @@
-"use client";
-import { AreaChart, Area, Line, XAxis, Tooltip, ResponsiveContainer } from "recharts";
+const W = 72;
+const H = 36;
+const PAD = 3;
 
-export type SparkPoint = { t: number; label: string; v: number };
-
-function Tip({ active, payload, fmt }: {
-  active?: boolean;
-  payload?: Array<{ payload: SparkPoint }>;
-  fmt: (v: number) => string;
-}) {
-  if (!active || !payload?.length) return null;
-  const p = payload[0].payload;
+/**
+ * A trend line drawn as plain SVG. Records shows dozens at once, and a chart
+ * library's worth of work for each kept the previous page on screen after going back.
+ */
+export function Sparkline({ data }: { data: { t: number; v: number }[] }) {
+  const t0 = data[0].t;
+  const span = data[data.length - 1].t - t0 || 1;
+  const values = data.map((d) => d.v);
+  const lo = Math.min(...values);
+  const range = Math.max(...values) - lo;
+  // Spaced by real elapsed time. A flat history runs through the middle.
+  const points = data.map((d) => {
+    const x = PAD + ((d.t - t0) / span) * (W - 2 * PAD);
+    const y = range ? H - PAD - ((d.v - lo) / range) * (H - 2 * PAD) : H / 2;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(" ");
   return (
-    <div className="tip">
-      <div className="tip-d">{p.label}</div>
-      <div className="tip-v">{fmt(p.v)}</div>
-    </div>
-  );
-}
-
-// Shared by the PR board and the /log history strips — one sparkline, not two.
-export function Sparkline({ data, fmt, height = 36 }: {
-  data: SparkPoint[];
-  fmt: (v: number) => string;
-  height?: number;
-}) {
-  return (
-    <ResponsiveContainer width="100%" height={height}>
-      <AreaChart data={data} margin={{ top: 4, right: 2, bottom: 2, left: 2 }}>
-        <defs>
-          <linearGradient id="prSpark" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--accent)" stopOpacity={0.3} />
-            <stop offset="100%" stopColor="var(--accent)" stopOpacity={0} />
-          </linearGradient>
-        </defs>
-        {/* Hidden, but numeric: spaces points by real elapsed time rather than by index. */}
-        <XAxis dataKey="t" type="number" scale="time" domain={["dataMin", "dataMax"]} hide />
-        <Tooltip content={<Tip fmt={fmt} />} cursor={{ stroke: "var(--line-bright)" }} />
-        {/* From the lowest point, not zero: assist is negative and would fill from above. */}
-        <Area type="monotone" dataKey="v" baseValue="dataMin" stroke="none" fill="url(#prSpark)" isAnimationActive={false} />
-        <Line
-          type="monotone"
-          dataKey="v"
-          stroke="var(--accent)"
-          strokeWidth={2}
-          dot={false}
-          activeDot={{ r: 3.5, fill: "var(--accent)", stroke: "var(--surface)", strokeWidth: 1.5 }}
-          isAnimationActive={false}
-        />
-      </AreaChart>
-    </ResponsiveContainer>
+    <svg className="spark" viewBox={`0 0 ${W} ${H}`} aria-hidden>
+      <polygon points={`${PAD},${H} ${points} ${W - PAD},${H}`} />
+      <polyline points={points} />
+    </svg>
   );
 }

@@ -25,6 +25,17 @@ export function trendValue(h: HistoryPoint, byLoad: boolean): number | null {
   return h.load_value == null ? null : Number(h.load_value);
 }
 
+/** The all-time best: the heaviest load (or least assist) and the most reps at it, else the most reps or time. */
+export function bestSet(history: HistoryPoint[]): HistoryPoint {
+  const byLoad = trendsByLoad(history);
+  // An attempt that got no reps is not a best.
+  const done = history.filter((h) => Number(h.metric_value) > 0);
+  return (done.length ? done : history).reduce((best, h) => {
+    const gain = byLoad ? (trendValue(h, true) ?? -Infinity) - (trendValue(best, true) ?? -Infinity) : 0;
+    return gain > 0 || (!(gain < 0) && Number(h.metric_value) >= Number(best.metric_value)) ? h : best;
+  });
+}
+
 const UNIT: Record<string, string> = { seconds: "s", meters: "m" };
 
 export function fmtMetric(h: HistoryPoint): string {
