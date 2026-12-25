@@ -26,10 +26,10 @@ function RecordRow({ row }: { row: PrRow }) {
     .filter((d): d is { t: number; v: number } => d.v != null);
 
   return (
-    <div className="pr-row">
+    <div className={`pr-row${row.is_key ? " key" : ""}`}>
       <Link
         href={`/exercise/${encodeURIComponent(row.canonical_name)}`}
-        className={`pr-name${row.is_key ? " key" : ""}`}
+        className="pr-name"
       >
         {row.canonical_name}
       </Link>
