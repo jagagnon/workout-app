@@ -127,7 +127,6 @@ a { color: inherit; text-decoration: none; }
 .pr tbody tr { transition: background 0.15s ease; }
 .pr tbody tr:hover { background: var(--accent-soft); }
 .pr .dash { color: var(--text-faint); }
-.pr .assist { color: var(--ref); }
 .pr .add { color: var(--accent); }
 .pr td:first-child a { transition: color 0.15s ease; }
 .pr tbody tr:hover td:first-child a { color: var(--accent); }
@@ -243,12 +242,12 @@ a { color: inherit; text-decoration: none; }
 .pr-section[open] > .pr-section-head { margin-bottom: 4px; }
 /* Sub-clusters exercise variants (e.g. all row variations) within a section. */
 .pr-family-title { padding: 14px 0 2px; font-size: 14px; font-weight: 700; color: var(--text-dim); }
-.pr-row { display: grid; grid-template-columns: minmax(0, 1fr) 72px 52px 48px; align-items: center; gap: 8px; min-height: 52px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.pr-row { display: grid; grid-template-columns: minmax(0, 1fr) 72px 92px; align-items: center; gap: 8px; min-height: 52px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 .pr-name { font-size: 15px; line-height: 1.3; }
 .pr-name.key { font-weight: 700; }
 .pr-spark-flat { height: 2px; background: var(--line); }
-.pr-from { font-size: 14px; color: var(--text-dim); text-align: right; white-space: nowrap; }
-.pr-best { font-size: 17px; text-align: right; white-space: nowrap; }
+.pr-latest { text-align: right; white-space: nowrap; }
+.pr-latest b { font-size: 17px; }
 
 /* ---- empty states ---- */
 .empty {
