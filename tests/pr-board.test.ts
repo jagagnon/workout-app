@@ -90,6 +90,22 @@ test("the default board stays the key lifts, and all:true includes every tracked
   assert.equal(JSON.parse(encoded).length, all.length);
 });
 
+test("prBoard keeps explicit nulls for the web app", async () => {
+  const name = "PR board never-logged lift";
+  await sql`insert into exercise (canonical_name, is_key) values (${name}, false)
+            on conflict (canonical_name) do nothing`;
+  try {
+    const row = (await prBoard(true)).find((r) => r.canonical_name === name);
+    assert.ok(row);
+    assert.equal("best_metric" in row, true);
+    assert.equal("last_date" in row, true);
+    assert.equal(row.best_metric, null);
+    assert.equal(row.last_date, null);
+  } finally {
+    await sql`delete from exercise where canonical_name = ${name}`;
+  }
+});
+
 test("a lift that has never been logged comes back with null last_* fields", async () => {
   const name = "PR board never-logged lift";
   await sql`insert into exercise (canonical_name, is_key) values (${name}, false)

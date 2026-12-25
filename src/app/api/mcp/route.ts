@@ -4,7 +4,7 @@ import { logWorkout } from "../../../lib/log-workout";
 import { addExercise } from "../../../lib/add-exercise";
 import { deleteExercise } from "../../../lib/delete-exercise";
 import { deleteEntry } from "../../../lib/delete-entry";
-import { exerciseProgression, muscleUpLadder, prBoard, recentActuals } from "../../../lib/progress";
+import { compactPrRowsForMcp, exerciseProgression, muscleUpLadder, prBoard, recentActuals } from "../../../lib/progress";
 import { logPlan, recentPlans } from "../../../lib/plans";
 import { safeEqual } from "../../../lib/auth";
 
@@ -141,12 +141,15 @@ const mcpHandler = createMcpHandler(
     server.registerTool(
       "get_prs",
       {
-        description: "Get the PR board (key calisthenics only). Pass all:true to include every tracked lift — needed to autoregulate lower-body days, which aren't on the visual board. best_* covers the last 90 days and is null for a lift not trained since. last_* is the most recent session however old, with last_date: when prescribing a lift, anchor its load to that (with max_added_load / min_assist_load as the all-time best), and allow for the gap since. retired: true marks a lift the user has stopped using: never prescribe it.",
-        inputSchema: z.object({ all: z.boolean().optional() }),
+        description: "Get the PR board (key calisthenics only). Pass all:true to include every tracked lift — needed to autoregulate lower-body days, which aren't on the visual board. Pass region:'U' or region:'L' to keep that day's lifts plus core and untagged lifts. Null fields are omitted. last_date is YYYY-MM-DD. best_* covers the last 90 days and is omitted for a lift not trained since. last_* is the most recent session however old: when prescribing a lift, anchor its load to that (with max_added_load / min_assist_load as the all-time best), and allow for the gap since. retired: true marks a lift the user has stopped using: never prescribe it.",
+        inputSchema: z.object({
+          all: z.boolean().optional(),
+          region: z.enum(["U", "L"]).optional(),
+        }),
       },
-      async ({ all }) => {
+      async ({ all, region }) => {
         try {
-          const rows = await prBoard(all ?? false);
+          const rows = compactPrRowsForMcp(await prBoard(all ?? false, region));
           return { content: [{ type: "text", text: JSON.stringify(rows) }] };
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);

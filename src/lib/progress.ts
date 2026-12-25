@@ -1,5 +1,6 @@
 import type { Achieved, MetricKey } from "./roadmap";
 import { sql } from "../db/client";
+import { storedKey } from "./calendar-date";
 import { isRetired } from "./retired";
 
 export async function exerciseProgression(canonicalName: string) {
@@ -48,9 +49,11 @@ export async function stalledLifts(n = 3) {
 
 export const BEST_SET_WINDOW_DAYS = 90;
 
-export async function prBoard(includeAll = false) {
+export async function prBoard(includeAll = false, region?: "U" | "L") {
   // Default: key lifts only (the visual board). includeAll drops the filter so the
   // generator can autoregulate off every tracked lift; un-logged ones come back null.
+  // region, when set, keeps that day's lifts plus core and untagged ones — the same
+  // set /log offers — so Upper/Lower generation does not pull the other day's board.
   //
   // The load columns stay all-time: they are PRs, and a PR does not expire.
   // `best_metric` is a different thing and used to be computed the same way —
@@ -114,7 +117,9 @@ export async function prBoard(includeAll = false) {
     left join v_prs p on p.exercise_id = e.id
     left join best b on b.exercise_id = e.id
     left join latest l on l.exercise_id = e.id
-    ${includeAll ? sql`` : sql`where e.is_key`}
+    where true
+    ${includeAll ? sql`` : sql`and e.is_key`}
+    ${region ? sql`and (e.region is null or e.region = 'core' or e.region = ${region})` : sql``}
     order by e.canonical_name
   `) as unknown as Array<Record<string, unknown>>;
   // postgres.js rows carry Date instances. The MCP tool JSON.stringifies the
@@ -127,6 +132,24 @@ export async function prBoard(includeAll = false) {
     };
     if (isRetired(r.canonical_name as string)) row.retired = true;
     return row;
+  });
+}
+
+// MCP clients drop oversized tool results. Strip null keys and shorten last_date
+// so get_prs({ all: true }) stays well under that cap. The web board still uses
+// prBoard() with explicit nulls.
+export function compactPrRowsForMcp(rows: Array<Record<string, unknown>>) {
+  return rows.map((row) => {
+    const out: Record<string, unknown> = {
+      exercise_id: row.exercise_id,
+      canonical_name: row.canonical_name,
+    };
+    for (const [key, value] of Object.entries(row)) {
+      if (key === "exercise_id" || key === "canonical_name") continue;
+      if (value == null) continue;
+      out[key] = key === "last_date" ? storedKey(value) : value;
+    }
+    return out;
   });
 }
 
