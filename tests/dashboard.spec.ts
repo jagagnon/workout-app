@@ -105,8 +105,8 @@ test("a bodyweight muscle-up shows as no assist and finishes the roadmap", async
 
   await page.goto("/prs");
   const key = page.locator(".pr tr", { hasText: "Muscle-up" });
-  await expect(key.locator(".assist")).toHaveText("none");
+  await expect(key.locator(".add")).toHaveText("BW");
   await expect(key.locator("td").last()).toHaveText("1 @ BW");
-  await page.locator(".pr-section-head", { hasText: "Assisted" }).click();
-  await expect(page.locator(".pr-row", { hasText: "Muscle-up" }).locator(".pr-best")).toHaveText("none");
+  await page.locator(".pr-section-head", { hasText: "Bodyweight" }).click();
+  await expect(page.locator(".pr-row", { hasText: "Muscle-up" }).locator(".pr-latest")).toContainText("@ BW");
 });

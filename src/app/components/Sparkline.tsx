@@ -36,7 +36,8 @@ export function Sparkline({ data, fmt, height = 36 }: {
         {/* Hidden, but numeric: spaces points by real elapsed time rather than by index. */}
         <XAxis dataKey="t" type="number" scale="time" domain={["dataMin", "dataMax"]} hide />
         <Tooltip content={<Tip fmt={fmt} />} cursor={{ stroke: "var(--line-bright)" }} />
-        <Area type="monotone" dataKey="v" stroke="none" fill="url(#prSpark)" isAnimationActive={false} />
+        {/* From the lowest point, not zero: assist is negative and would fill from above. */}
+        <Area type="monotone" dataKey="v" baseValue="dataMin" stroke="none" fill="url(#prSpark)" isAnimationActive={false} />
         <Line
           type="monotone"
           dataKey="v"
