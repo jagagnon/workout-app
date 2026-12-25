@@ -61,6 +61,9 @@ export async function deleteEntry(
     };
   }
 
+  const [{ n }] = await sql`select count(*)::int as n from entry where session_id = ${session_id}`;
+  if (n === 0) await sql`delete from session where id = ${session_id}`;
+
   return {
     deleted: true, exercise_id: m.exercise_id, canonical_name: m.canonical_name,
     session_id, metric_value: Number(removed.metric_value),

@@ -23,7 +23,7 @@ export default async function SessionsPage() {
       <PageHead title="Sessions">{sess.length ? `Last ${sess.length}, newest first` : "None logged yet"}</PageHead>
       <section className="card">
         {sess.length === 0 ? (
-          <div className="empty">No sessions yet. Say &ldquo;log my session&rdquo; to Claude and refresh.</div>
+          <div className="empty">No sessions yet. Log a session on /log or via your coach.</div>
         ) : (
           <div className="sessions">
             {sess.map((s) => (

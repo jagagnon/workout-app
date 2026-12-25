@@ -118,6 +118,17 @@ function signedLoad(c: Card): number | null {
   return c.load_type === "assisted" ? -n : n;
 }
 
+// Empty kg on a loaded lift, or assist 0, is bodyweight — never write external/added with a null load.
+function entryLoad(c: Card): { load_type: LoadType; load_value: number | null } {
+  if (c.load_type === "assisted" && (c.load_value === "" || Number(c.load_value) === 0)) {
+    return { load_type: "bodyweight", load_value: null };
+  }
+  if ((c.load_type === "added" || c.load_type === "external") && c.load_value === "") {
+    return { load_type: "bodyweight", load_value: null };
+  }
+  return { load_type: c.load_type, load_value: signedLoad(c) };
+}
+
 const fmtDate = (d: string) => fmtDay(d);
 
 type EntryResult = {
@@ -156,7 +167,7 @@ async function fetchHistory(names: string[]): Promise<Record<string, HistoryPoin
   }
 }
 
-export function LogForm({ date, region: initialRegion, planRegions = [], plan, items, prep = [], registry, history }: {
+export function LogForm({ date, region: initialRegion, planRegions = [], plan, items, prep = [], registry, history, alreadyLogged = false }: {
   date: string;
   region: "U" | "L";
   // Regions that have a plan on this date. Picking one reloads that plan's items.
@@ -167,6 +178,7 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
   prep?: Array<{ title: string; lines: string[] }>;
   registry: RegistryRow[];
   history: Record<string, HistoryPoint[]>;
+  alreadyLogged?: boolean;
 }) {
   const router = useRouter();
   const [cards, setCards] = useState<Card[]>(() => cardsFromPlan(items, history));
@@ -181,6 +193,7 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
   const [logged, setLogged] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [askUnmarked, setAskUnmarked] = useState(false);
+  const [askOverwrite, setAskOverwrite] = useState(false);
   const [busy, setBusy] = useState(false);
   const [needsPasscode, setNeedsPasscode] = useState(false);
   // Region and stimulus rarely change, so they expand on demand.
@@ -379,6 +392,7 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
       .map((c) => (keys.has(c.key) ? { ...c, skipped: true } : c));
     setAskUnmarked(false);
     setCards(next);
+    if (alreadyLogged) { setAskOverwrite(true); return; }
     void submit(next);
   }
 
@@ -395,8 +409,7 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
           exercise: c.exercise,
           metric: c.skipped ? 0 : Math.max(...doneSets(c)),
           metric_type: c.metric_type,
-          load_type: c.load_type,
-          load_value: signedLoad(c),
+          ...entryLoad(c),
           set_reps: c.skipped ? null : doneSets(c),
           target_sets: c.presc?.sets ?? null,
           target_reps: c.presc?.reps ?? null,
@@ -446,6 +459,11 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
       {!plan && (
         <p className="empty center">
           Nothing planned. Add exercises below.
+        </p>
+      )}
+      {alreadyLogged && !logged && (
+        <p className="log-already" role="status">
+          This {region === "U" ? "Upper" : "Lower"} session is already logged. Saving again overwrites it.
         </p>
       )}
       {/* Only when nothing could be parsed out of the body — otherwise the cards
@@ -591,9 +609,21 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
             </button>
           </div>
         )}
+        {askOverwrite && (
+          <div className="log-unmarked" role="alert">
+            <span>This session is already logged. Overwrite it?</span>
+            <button type="button" className="log-skip" disabled={busy} onClick={() => { setAskOverwrite(false); void submit(cards); }}>
+              Overwrite
+            </button>
+          </div>
+        )}
         <button
           type="button" className="log-submit" disabled={busy}
-          onClick={() => (unmarked.length ? setAskUnmarked(true) : void submit(cards))}
+          onClick={() => {
+            if (unmarked.length) { setAskUnmarked(true); return; }
+            if (alreadyLogged) { setAskOverwrite(true); return; }
+            void submit(cards);
+          }}
         >
           {busy ? "Logging…" : "Log session"}
         </button>

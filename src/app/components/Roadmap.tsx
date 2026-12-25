@@ -1,3 +1,4 @@
+import { fmtDay } from "../../lib/date-format";
 import { roadmapStatus, type Achieved } from "../../lib/roadmap";
 
 export function Roadmap({ achieved }: { achieved: Achieved }) {
@@ -13,7 +14,10 @@ export function Roadmap({ achieved }: { achieved: Achieved }) {
             <span>{metric.label}</span>
             <span>
               <b>{best ? metric.format(best.value) : "Not logged"}</b>{" "}
-              <span className="dim">{next == null ? "all done" : `next ${metric.format(next)}`}</span>
+              <span className="dim">
+                {best ? `${fmtDay(best.date)} · ` : ""}
+                {next == null ? "all done" : `next ${metric.format(next)}`}
+              </span>
             </span>
           </div>
           <div className="step-bar" role="img" aria-label={`${cleared.filter(Boolean).length} of ${cleared.length} steps done`}>

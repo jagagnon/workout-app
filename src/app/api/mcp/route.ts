@@ -6,6 +6,10 @@ import { deleteExercise } from "../../../lib/delete-exercise";
 import { deleteEntry } from "../../../lib/delete-entry";
 import { compactPrRowsForMcp, exerciseProgression, muscleUpLadder, prBoard, recentActuals } from "../../../lib/progress";
 import { logPlan, recentPlans } from "../../../lib/plans";
+import { compactMcp } from "../../../lib/mcp-compact";
+import { isCalendarDate } from "../../../lib/calendar-date";
+import { matchExercise, type ExerciseRow } from "../../../lib/exercises";
+import { sql } from "../../../db/client";
 import { safeEqual } from "../../../lib/auth";
 
 const entrySchema = z.object({
@@ -133,8 +137,28 @@ const mcpHandler = createMcpHandler(
         inputSchema: z.object({ exercise: z.string().optional(), ladder: z.boolean().optional() }),
       },
       async ({ exercise, ladder }) => {
-        const data = ladder ? await muscleUpLadder() : await exerciseProgression(exercise ?? "");
-        return { content: [{ type: "text", text: JSON.stringify(data) }] };
+        try {
+          if (ladder) {
+            return { content: [{ type: "text", text: JSON.stringify(compactMcp(await muscleUpLadder())) }] };
+          }
+          const name = exercise?.trim() ?? "";
+          if (!name) {
+            return { content: [{ type: "text", text: "get_progress failed: specify exercise or ladder:true" }], isError: true };
+          }
+          const registry = (await sql`
+            select id, canonical_name, aliases from exercise
+          `) as unknown as ExerciseRow[];
+          const m = matchExercise(name, registry);
+          if (m.canonical_name == null || m.resolution === "fuzzy" || m.resolution === "needs_confirmation") {
+            const hint = m.candidates?.length ? ` Candidates: ${m.candidates.join(", ")}.` : "";
+            return { content: [{ type: "text", text: `get_progress failed: no exercise matching '${name}'.${hint}` }], isError: true };
+          }
+          const data = compactMcp(await exerciseProgression(m.canonical_name));
+          return { content: [{ type: "text", text: JSON.stringify(data) }] };
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          return { content: [{ type: "text", text: `get_progress failed: ${message}` }], isError: true };
+        }
       },
     );
 
@@ -189,19 +213,31 @@ const mcpHandler = createMcpHandler(
       },
       async ({ region, limit }) => {
         const rows = await recentPlans(region, limit ?? 4);
-        return { content: [{ type: "text", text: JSON.stringify(rows) }] };
+        return { content: [{ type: "text", text: JSON.stringify(compactMcp(rows)) }] };
       },
     );
 
     server.registerTool(
       "get_recent_sessions",
       {
-        description: "Get the last N actual sessions for a region (U or L), newest first — per-exercise results, skipped flags, rpe, and each exercise's own notes. set_reps is what each set was, in order; target_sets and target_reps are what was prescribed. Where set_reps is null the entry predates per-set logging and metric is often the target rather than a result, so don't read it as the range having been hit.",
-        inputSchema: z.object({ region: z.enum(["U", "L"]), limit: z.number().optional() }),
+        description: "Get the last N actual sessions for a region (U or L), newest first — per-exercise results, skipped flags, rpe, and each exercise's own notes. Optional since/until (YYYY-MM-DD) keep only sessions in that inclusive range. set_reps is what each set was, in order; target_sets and target_reps are what was prescribed. Where set_reps is null the entry predates per-set logging and metric is often the target rather than a result, so don't read it as the range having been hit. Null fields are omitted; dates are YYYY-MM-DD.",
+        inputSchema: z.object({
+          region: z.enum(["U", "L"]),
+          limit: z.number().optional(),
+          since: z.string().optional().describe("Inclusive start date, YYYY-MM-DD."),
+          until: z.string().optional().describe("Inclusive end date, YYYY-MM-DD."),
+        }),
       },
-      async ({ region, limit }) => {
-        const rows = await recentActuals(region, limit ?? 4);
-        return { content: [{ type: "text", text: JSON.stringify(rows) }] };
+      async ({ region, limit, since, until }) => {
+        if (since && !isCalendarDate(since)) {
+          return { content: [{ type: "text", text: "get_recent_sessions failed: since must be YYYY-MM-DD" }], isError: true };
+        }
+        if (until && !isCalendarDate(until)) {
+          return { content: [{ type: "text", text: "get_recent_sessions failed: until must be YYYY-MM-DD" }], isError: true };
+        }
+        const cap = limit ?? (since || until ? 31 : 4);
+        const rows = await recentActuals(region, cap, since, until);
+        return { content: [{ type: "text", text: JSON.stringify(compactMcp(rows)) }] };
       },
     );
   },

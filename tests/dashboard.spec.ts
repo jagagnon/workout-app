@@ -29,14 +29,13 @@ test("all PRs is reachable and rows carry a unit caption", async ({ page }) => {
   await page.getByRole("link", { name: "Records" }).click();
   await expect(page.getByRole("heading", { name: "Records" })).toBeVisible();
   await expect(page.locator(".pr-section-caption").first()).toBeVisible();
-  // Sections start collapsed; the rows only show once one is opened.
-  await page.locator(".pr-section-head").first().click();
+  // The first group opens on arrival so Records is browsable without an extra tap.
   await expect(page.locator(".pr-row").first()).toBeVisible();
 });
 
 test("an exercise page opens from the PR board", async ({ page }) => {
   await page.goto("/prs");
-  await page.locator(".pr-section-head").first().click();
+  await expect(page.locator(".pr-row").first()).toBeVisible();
   await page.locator(".pr-name").first().click();
   await expect(page.getByText("Progression")).toBeVisible();
 });
@@ -44,7 +43,7 @@ test("an exercise page opens from the PR board", async ({ page }) => {
 test("going back from an exercise returns to the same spot on Records", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 360 });
   await page.goto("/prs");
-  await page.locator(".pr-section-head").first().click();
+  await expect(page.locator(".pr-row").first()).toBeVisible();
   const lift = page.locator(".pr-name").first();
   await lift.evaluate((el) => el.scrollIntoView({ block: "center" }));
   const y = await page.evaluate(() => window.scrollY);
@@ -107,6 +106,5 @@ test("a bodyweight muscle-up shows as no assist and finishes the roadmap", async
   const key = page.locator(".pr tr", { hasText: "Muscle-up" });
   await expect(key.locator(".add")).toHaveText("BW");
   await expect(key.locator("td").last()).toHaveText("1 @ BW");
-  await page.locator(".pr-section-head", { hasText: "Skills" }).click();
   await expect(page.locator(".pr-row", { hasText: "Muscle-up" }).locator(".pr-best")).toContainText("@ BW");
 });

@@ -47,14 +47,7 @@ function RecordRow({ row }: { row: PrRow }) {
 }
 
 export function RecordList({ rows }: { rows: PrRow[] }) {
-  const [open, setOpen] = useState(lastOpen);
-  useEffect(() => { lastOpen = open; }, [open]);
-  if (!rows.length) return <div className="card empty">No records yet — log a session to start tracking.</div>;
-
   const byName = [...rows].sort((a, b) => a.canonical_name.localeCompare(b.canonical_name));
-  const toggle = (key: Movement) => {
-    setOpen(open.includes(key) ? open.filter((k) => k !== key) : [...open, key]);
-  };
   const lastDate = (r: PrRow) => r.history[r.history.length - 1].date;
   const group = (r: PrRow) => movementOf(r.canonical_name, r.region);
   // A row is for a number that can go up on a lift still in use. The rest are listed
@@ -67,6 +60,14 @@ export function RecordList({ rows }: { rows: PrRow[] }) {
   const sections = MOVEMENTS
     .map((m) => ({ ...m, lifts: tracked.filter((r) => group(r) === m.key) }))
     .filter((s) => s.lifts.length);
+  const firstKey = sections[0]?.key;
+  const [open, setOpen] = useState<Movement[]>(() => (lastOpen.length ? lastOpen : firstKey ? [firstKey] : []));
+  useEffect(() => { lastOpen = open; }, [open]);
+  if (!rows.length) return <div className="card empty">No records yet — log a session to start tracking.</div>;
+
+  const toggle = (key: Movement) => {
+    setOpen(open.includes(key) ? open.filter((k) => k !== key) : [...open, key]);
+  };
 
   return (
     <>

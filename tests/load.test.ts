@@ -16,6 +16,10 @@ test("external load shows the same +kg as added", () => {
 test("bodyweight shows BW", () => {
   assert.equal(formatLoad("bodyweight", null, "kg"), "BW");
 });
+test("zero load shows BW", () => {
+  assert.equal(formatLoad("assisted", 0, "kg"), "BW");
+  assert.equal(formatLoad("added", 0, "kg"), "BW");
+});
 // A load is the total lifted; how many hands carry it is not encoded in the number.
 test("a two-handed load is shown as its total, with no qualifier", () => {
   assert.equal(formatLoad("external", 20, "kg"), "+20kg");
