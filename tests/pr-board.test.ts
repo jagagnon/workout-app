@@ -78,3 +78,32 @@ test("a retired lift is marked, and only that lift", async () => {
   for (const r of rows) assert.equal(r.retired === true, isRetired(r.canonical_name as string));
   assert.equal(isRetired("Poliquin step-down"), true);
 });
+
+test("the default board stays the key lifts, and all:true includes every tracked lift", async () => {
+  const key = await prBoard(false);
+  const all = await prBoard(true);
+  assert.ok(key.length >= 1);
+  assert.ok(all.length > key.length);
+  assert.ok(key.every((r) => all.some((a) => a.canonical_name === r.canonical_name)));
+  const encoded = JSON.stringify(all);
+  assert.ok(encoded.length > 2);
+  assert.equal(JSON.parse(encoded).length, all.length);
+});
+
+test("a lift that has never been logged comes back with null last_* fields", async () => {
+  const name = "PR board never-logged lift";
+  await sql`insert into exercise (canonical_name, is_key) values (${name}, false)
+            on conflict (canonical_name) do nothing`;
+  try {
+    const row = (await prBoard(true)).find((r) => r.canonical_name === name);
+    assert.ok(row);
+    assert.equal(row.best_metric, null);
+    assert.equal(row.last_date, null);
+    assert.equal(row.last_metric, null);
+    assert.equal(row.last_set_reps, null);
+    const key = await prBoard(false);
+    assert.equal(key.find((r) => r.canonical_name === name), undefined);
+  } finally {
+    await sql`delete from exercise where canonical_name = ${name}`;
+  }
+});
