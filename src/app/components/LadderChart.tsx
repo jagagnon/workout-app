@@ -53,13 +53,23 @@ export function LadderChart({ data }: { data: Pt[] }) {
           {/* Only the two ends are labelled; tap a point for its reps. */}
           <LabelList
             dataKey="kg"
-            content={({ x, y, index, value }) =>
-              index === 0 || index === data.length - 1 ? (
-                // The line climbs to the right, so below the start and above the end are clear.
-                <text x={Number(x)} y={Number(y) + (index === 0 ? 20 : -10)} textAnchor="middle" fontSize={13} fontWeight={700} fill="var(--text)">
+            content={({ x, y, index, value }) => {
+              if (index !== 0 && index !== data.length - 1) return null;
+              // Sit on the side the line isn't on: above when it drops away from this
+              // end, below when it climbs. The outline keeps the text
+              // readable where the goal line passes close by.
+              const other = (d: Pt) => d.kg !== Number(value);
+              const next = index === 0 ? data.find(other) : data.findLast(other);
+              const above = next != null && next.kg < Number(value);
+              return (
+                <text
+                  x={Number(x)} y={Number(y) + (above ? -10 : 20)} textAnchor="middle" fontSize={13} fontWeight={700}
+                  fill="var(--text)" stroke="var(--surface)" strokeWidth={4} paintOrder="stroke"
+                >
                   {Math.abs(Number(value))} kg
                 </text>
-              ) : null}
+              );
+            }}
           />
         </Line>
       </LineChart>
