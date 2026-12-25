@@ -26,8 +26,8 @@ test("plain bodyweight work trends by its reps, seconds or metres", () => {
   assert.equal(fmtMetric(p("bodyweight", null, 40, "meters")), "40m");
 });
 
-test("added weight is signed and a dumbbell is not", () => {
-  assert.equal(fmtLoad(p("added", 7.5)), "+7.5");
+test("added weight and a dumbbell read the same, with no plus", () => {
+  assert.equal(fmtLoad(p("added", 7.5)), "7.5");
   assert.equal(fmtLoad(p("external", 20)), "20");
 });
 

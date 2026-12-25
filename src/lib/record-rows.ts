@@ -60,9 +60,8 @@ export function fmtMetric(h: HistoryPoint): string {
   return `${Number(h.metric_value)}${UNIT[h.metric_type] ?? ""}`;
 }
 
-/** Signed: added weight is +, assist is a minus. A dumbbell's own weight takes no sign. */
+/** Only assist takes a sign, a minus. Weight reads the same whether it is added to the body or held. */
 export function fmtLoad(h: HistoryPoint): string {
   if (h.load_type === "bodyweight" || h.load_value == null || Number(h.load_value) === 0) return "BW";
-  const v = Number(h.load_value);
-  return h.load_type === "added" && v > 0 ? `+${v}` : `${v}`;
+  return `${Number(h.load_value)}`;
 }
