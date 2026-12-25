@@ -117,7 +117,17 @@ export async function prBoard(includeAll = false) {
     ${includeAll ? sql`` : sql`where e.is_key`}
     order by e.canonical_name
   `) as unknown as Array<Record<string, unknown>>;
-  return rows.map((r) => (isRetired(r.canonical_name as string) ? { ...r, retired: true } : r));
+  // postgres.js rows carry Date instances. The MCP tool JSON.stringifies the
+  // board, so emit plain objects with ISO last_date values.
+  return rows.map((r) => {
+    const last = r.last_date;
+    const row: Record<string, unknown> = {
+      ...r,
+      last_date: last instanceof Date ? last.toISOString() : last ?? null,
+    };
+    if (isRetired(r.canonical_name as string)) row.retired = true;
+    return row;
+  });
 }
 
 export async function allExercisePrs() {

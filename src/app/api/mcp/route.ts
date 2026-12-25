@@ -145,7 +145,13 @@ const mcpHandler = createMcpHandler(
         inputSchema: z.object({ all: z.boolean().optional() }),
       },
       async ({ all }) => {
-        return { content: [{ type: "text", text: JSON.stringify(await prBoard(all ?? false)) }] };
+        try {
+          const rows = await prBoard(all ?? false);
+          return { content: [{ type: "text", text: JSON.stringify(rows) }] };
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          return { content: [{ type: "text", text: `get_prs failed: ${message}` }], isError: true };
+        }
       },
     );
 
@@ -204,7 +210,19 @@ async function authed(req: Request): Promise<Response> {
   if (!secret || !safeEqual(url.searchParams.get("key") ?? "", secret)) {
     return new Response("unauthorized", { status: 401 });
   }
-  return mcpHandler(req);
+  const res = await mcpHandler(req);
+  // mcp-handler answers Streamable HTTP with an SSE ReadableStream. On a
+  // serverless host that stream can be cut off for the larger all:true board
+  // while the small default board still arrives intact, which shows up as an
+  // empty tool result. Buffer the full body here so the client always gets
+  // the complete payload.
+  const body = await res.arrayBuffer();
+  const headers = new Headers();
+  for (const name of ["content-type", "cache-control", "mcp-session-id"]) {
+    const value = res.headers.get(name);
+    if (value) headers.set(name, value);
+  }
+  return new Response(body, { status: res.status, statusText: res.statusText, headers });
 }
 
 export { authed as GET, authed as POST };
