@@ -45,7 +45,7 @@ export async function stalledLifts(n = 3) {
   `) as unknown as Array<{ canonical_name: string; recent_best: number; sessions: number }>;
 }
 
-const BEST_SET_WINDOW_DAYS = 90;
+export const BEST_SET_WINDOW_DAYS = 90;
 
 export async function prBoard(includeAll = false) {
   // Default: key lifts only (the visual board). includeAll drops the filter so the

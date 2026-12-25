@@ -3,6 +3,7 @@ import { Fragment } from "react";
 import Link from "next/link";
 import { Sparkline } from "./Sparkline";
 import { clusterByFamily } from "../../lib/family-groups";
+import { doneUnassisted } from "../../lib/unassisted";
 import { fmtDay } from "../../lib/date-format";
 
 type HistoryPoint = {
@@ -25,7 +26,7 @@ type Bucket = "assisted" | "added" | "reps" | "hold" | "distance";
 
 // Holds are measured in seconds and reps in reps, so each section names its unit.
 const SECTIONS: Record<Bucket, { title: string; caption: string; fmt: (v: number) => string }> = {
-  assisted: { title: "Assisted", caption: "kg of assist", fmt: (v) => `${Math.abs(v)}` },
+  assisted: { title: "Assisted", caption: "kg of assist", fmt: (v) => (v === 0 ? "none" : `${Math.abs(v)}`) },
   added: { title: "Loaded", caption: "kg added", fmt: (v) => `${v > 0 ? "+" : ""}${v}` },
   reps: { title: "Bodyweight", caption: "reps", fmt: (v) => `${v}` },
   hold: { title: "Holds", caption: "seconds", fmt: (v) => `${v}` },
@@ -77,6 +78,7 @@ function valueFor(point: HistoryPoint, bucket: Bucket): number | null {
 }
 
 function currentFor(row: PrRow, bucket: Bucket, start: number): number {
+  if (bucket === "assisted" && doneUnassisted(row.history)) return 0;
   if (bucket === "assisted") return row.min_assist_load == null ? start : Number(row.min_assist_load);
   if (bucket === "added") return row.max_added_load == null ? start : Number(row.max_added_load);
   return row.max_metric == null ? start : Number(row.max_metric);
