@@ -141,7 +141,7 @@ const mcpHandler = createMcpHandler(
     server.registerTool(
       "get_prs",
       {
-        description: "Get the PR board (key calisthenics only). Pass all:true to include every tracked lift — needed to autoregulate lower-body days, which aren't on the visual board.",
+        description: "Get the PR board (key calisthenics only). Pass all:true to include every tracked lift — needed to autoregulate lower-body days, which aren't on the visual board. best_* covers the last 90 days and is null for a lift not trained since. last_* is the most recent session however old, with last_date: when prescribing a lift, anchor its load to that (with max_added_load / min_assist_load as the all-time best), and allow for the gap since.",
         inputSchema: z.object({ all: z.boolean().optional() }),
       },
       async ({ all }) => {

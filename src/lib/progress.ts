@@ -62,8 +62,9 @@ export async function prBoard(includeAll = false) {
   // It now names one set that actually happened: the most reps at the heaviest
   // load carried in the last 90 days, with that load alongside so the pairing is
   // visible rather than implied. An exercise not trained in the window has no
-  // current best and reports null — which is the honest answer, and safer for
-  // the generator than autoregulating off a number from April.
+  // current best and reports null. The `last_*` columns cover that case: the most
+  // recent session however old, with its date, so a lift coming back after a long
+  // break is anchored to what was really done and how long ago that was.
   return (await sql`
     with recent as (
       select e.exercise_id, e.metric_value, e.load_type, e.load_value
@@ -94,13 +95,24 @@ export async function prBoard(includeAll = false) {
       where (t.load_value is null and r.load_type = 'bodyweight')
          or (t.load_value is not null and r.load_value = t.load_value)
       group by r.exercise_id, t.load_value
+    ),
+    latest as (
+      select distinct on (e.exercise_id) e.exercise_id, s.date, e.metric_value, e.metric_type,
+             e.load_type, e.load_value, e.set_reps
+      from entry e
+      join session s on s.id = e.session_id
+      where e.skipped = false
+      order by e.exercise_id, s.date desc, e.id desc
     )
     select e.id as exercise_id, e.canonical_name,
            p.max_added_load, p.min_assist_load, p.max_metric,
-           b.best_metric, b.best_load, b.best_load_type
+           b.best_metric, b.best_load, b.best_load_type,
+           l.date as last_date, l.metric_value as last_metric, l.metric_type as last_metric_type,
+           l.load_type as last_load_type, l.load_value as last_load, to_json(l.set_reps) as last_set_reps
     from exercise e
     left join v_prs p on p.exercise_id = e.id
     left join best b on b.exercise_id = e.id
+    left join latest l on l.exercise_id = e.id
     ${includeAll ? sql`` : sql`where e.is_key`}
     order by e.canonical_name
   `) as unknown as Array<Record<string, unknown>>;

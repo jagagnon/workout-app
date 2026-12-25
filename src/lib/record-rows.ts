@@ -38,26 +38,20 @@ export function bestSet(history: HistoryPoint[]): HistoryPoint {
   });
 }
 
-const PROGRESS_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
-
 /**
- * Whether a lift has moved in the 90 days up to `asOf`: more weight or less assist, or a
- * longer hold or distance without dropping load. More reps alone do not count: accessory
- * reps are held fixed on purpose, so they say nothing about progress.
+ * Whether a lift has ever moved on from its first session: more weight or less assist, or
+ * a longer hold or distance at the same load. More reps alone do not count: accessory reps
+ * are held fixed on purpose, so they say nothing about progress.
  */
-export function isProgressing(history: HistoryPoint[], asOf: string): boolean {
+export function hasProgressed(history: HistoryPoint[]): boolean {
   if (history.length < 3) return false;
-  const from = new Date(asOf).getTime() - PROGRESS_WINDOW_MS;
-  const first = history.findIndex((h) => new Date(h.date).getTime() >= from);
-  if (first === -1) return false;
-  // Measured from where the lift stood going into the window.
-  const start = history[Math.max(first - 1, 0)];
+  const [first, ...later] = history;
   const byLoad = trendsByLoad(history);
   const load = (h: HistoryPoint) => (byLoad ? trendValue(h, true) ?? 0 : 0);
-  return history.slice(first).some((h) =>
+  return later.some((h) =>
     Number(h.metric_value) > 0 && (
-      load(h) > load(start) ||
-      (h.metric_type !== "reps" && load(h) === load(start) && Number(h.metric_value) > Number(start.metric_value))
+      load(h) > load(first) ||
+      (h.metric_type !== "reps" && load(h) === load(first) && Number(h.metric_value) > Number(first.metric_value))
     ));
 }
 

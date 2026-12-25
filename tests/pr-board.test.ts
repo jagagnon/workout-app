@@ -9,6 +9,7 @@ import { prBoard } from "../src/lib/progress";
 const RECENT_BW = "2099-08-01";
 const RECENT_LOADED = "2099-08-03";
 const OLD = "2019-01-05"; // deliberately outside the 90-day best-set window
+let rested: string; // a lift whose only session is the old one
 const DATES = [RECENT_BW, RECENT_LOADED, OLD];
 
 before(async () => {
@@ -21,6 +22,12 @@ before(async () => {
   // Heavier still, but long past: a PR for the load column, invisible to Best set.
   await logWorkout({ date: OLD, region: "U",
     entries: [{ exercise: "Push-ups", metric: 9, load_type: "added", load_value: 40 }] });
+  const [x] = await sql`
+    select canonical_name from exercise x
+    where not exists (select 1 from entry e where e.exercise_id = x.id) order by x.id desc limit 1`;
+  rested = x.canonical_name as string;
+  await logWorkout({ date: OLD, region: "U",
+    entries: [{ exercise: rested, metric: 6, load_type: "external", load_value: 14 }] });
 });
 
 after(async () => {
@@ -49,4 +56,17 @@ test("a set outside the window sets the load PR but never the best set", async (
   // ...while the best set ignores it, and reports neither its load nor its reps.
   assert.notEqual(Number(row.best_load), 40);
   assert.notEqual(Number(row.best_metric), 9);
+});
+
+test("a lift not trained for years still reports its last session, with the date", async () => {
+  const row = (await prBoard(true)).find((r) => r.canonical_name === rested)!;
+  assert.equal(row.best_metric, null);
+  assert.equal(Number(row.last_metric), 6);
+  assert.equal(Number(row.last_load), 14);
+  assert.equal(new Date(row.last_date as string).toISOString().slice(0, 10), OLD);
+});
+
+test("the last session is the newest one, not the heaviest", async () => {
+  const row = await pushUps();
+  assert.equal(Number(row.last_load), 20);
 });

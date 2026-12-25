@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Sparkline } from "./Sparkline";
 import { MOVEMENTS, movementOf, type Movement } from "../../lib/movement";
 import { fmtDay } from "../../lib/date-format";
-import { bestSet, fmtLoad, fmtMetric, isProgressing, trendsByLoad, trendValue, type HistoryPoint } from "../../lib/record-rows";
+import { bestSet, fmtLoad, fmtMetric, hasProgressed, trendsByLoad, trendValue, type HistoryPoint } from "../../lib/record-rows";
 
 type PrRow = {
   exercise_id: number;
@@ -56,9 +56,8 @@ export function RecordList({ rows }: { rows: PrRow[] }) {
     setOpen(open.includes(key) ? open.filter((k) => k !== key) : [...open, key]);
   };
   const lastDate = (r: PrRow) => r.history[r.history.length - 1].date;
-  const asOf = rows.map(lastDate).reduce((a, b) => (a > b ? a : b));
   // A row is for a number that can go up. Everything else is only listed by name.
-  const hasRow = (r: PrRow) => r.is_key || isProgressing(r.history, asOf);
+  const hasRow = (r: PrRow) => r.is_key || hasProgressed(r.history);
   const tracked = byName.filter(hasRow);
   const also = byName.filter((r) => !hasRow(r));
   const sections = MOVEMENTS
