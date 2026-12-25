@@ -1,5 +1,6 @@
 import type { Achieved, MetricKey } from "./roadmap";
 import { sql } from "../db/client";
+import { isRetired } from "./retired";
 
 export async function exerciseProgression(canonicalName: string) {
   return (await sql`
@@ -65,7 +66,7 @@ export async function prBoard(includeAll = false) {
   // current best and reports null. The `last_*` columns cover that case: the most
   // recent session however old, with its date, so a lift coming back after a long
   // break is anchored to what was really done and how long ago that was.
-  return (await sql`
+  const rows = (await sql`
     with recent as (
       select e.exercise_id, e.metric_value, e.load_type, e.load_value
       from entry e
@@ -116,6 +117,7 @@ export async function prBoard(includeAll = false) {
     ${includeAll ? sql`` : sql`where e.is_key`}
     order by e.canonical_name
   `) as unknown as Array<Record<string, unknown>>;
+  return rows.map((r) => (isRetired(r.canonical_name as string) ? { ...r, retired: true } : r));
 }
 
 export async function allExercisePrs() {
