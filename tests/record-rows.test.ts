@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bestSet, fmtLoad, fmtMetric, trendsByLoad, trendValue, type HistoryPoint } from "../src/lib/record-rows";
+import { bestSet, isProgressing, fmtLoad, fmtMetric, trendsByLoad, trendValue, type HistoryPoint } from "../src/lib/record-rows";
 
 const p = (load_type: string, load_value: number | null, metric_value = 5, metric_type = "reps"): HistoryPoint =>
   ({ date: "2026-12-01", load_type, load_value, metric_value, metric_type });
@@ -39,4 +39,28 @@ test("the best set is the heaviest load, then the most reps at it", () => {
   assert.equal(bestSet([...assisted, p("bodyweight", null, 1)]).load_type, "bodyweight");
   const reps = [p("bodyweight", null, 12), p("bodyweight", null, 16), p("bodyweight", null, 9)];
   assert.equal(bestSet(reps), reps[1]);
+});
+
+test("recent weight on a mostly bodyweight lift makes load the trend", () => {
+  const bw = Array.from({ length: 6 }, () => p("bodyweight", null, 8));
+  assert.equal(trendsByLoad([...bw, p("added", 5), p("added", 7.5)]), true);
+  assert.equal(trendsByLoad([...bw, p("added", 5)]), false);
+});
+
+test("a lift earns its row through load, assist or time, not reps, and only recently", () => {
+  const on = (dates: string[], hs: ReturnType<typeof p>[]) => hs.map((h, i) => ({ ...h, date: dates[i] }));
+  const recent = ["2026-11-01", "2026-11-20", "2026-12-10"];
+  const old = ["2026-05-01", "2026-05-20", "2026-06-10"];
+  const now = "2026-12-25";
+  const heavier = [p("external", 20, 8), p("external", 20, 8), p("external", 22.5, 8)];
+  assert.equal(isProgressing(on(recent, heavier), now), true);
+  assert.equal(isProgressing(on(old, heavier), now), false);
+  assert.equal(isProgressing(on(recent, heavier).slice(1), now), false, "two sessions are too few");
+  assert.equal(isProgressing(on(recent, [p("assisted", -20), p("assisted", -15), p("assisted", -10)]), now), true);
+  assert.equal(isProgressing(on(recent, [p("external", 20), p("external", 20), p("external", 17.5)]), now), false);
+  assert.equal(isProgressing(on(recent, [8, 10, 12].map((n) => p("bodyweight", null, n))), now), false);
+  assert.equal(isProgressing(on(recent, [20, 25, 30].map((n) => p("bodyweight", null, n, "seconds"))), now), true);
+  assert.equal(isProgressing(on(recent, [30, 30, 30].map((n) => p("bodyweight", null, n, "seconds"))), now), false);
+  // Compared with the last session before the window, not only with sessions inside it.
+  assert.equal(isProgressing(on(["2026-05-01", "2026-09-01", "2026-12-10"], heavier), now), true);
 });
