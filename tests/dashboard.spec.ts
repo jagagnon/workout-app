@@ -61,3 +61,14 @@ test("no page is wider than a phone", async ({ page }) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBe(390);
   }
 });
+
+test("a bodyweight muscle-up shows as no assist and finishes the roadmap", async ({ page }) => {
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const res = await page.request.post("/api/log", { data: {
+    date: yesterday, region: "U", entries: [{ exercise: "Muscle-up", metric: 1, load_type: "bodyweight" }],
+  } });
+  expect(res.ok()).toBe(true);
+  await page.goto("/");
+  await expect(page.locator(".stats strong").first()).toHaveText("No assist");
+  await expect(page.locator(".step").first()).toContainText("all done");
+});

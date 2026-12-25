@@ -261,9 +261,14 @@ export async function roadmapAchieved() {
       join session s on s.id = e.session_id
       where e.skipped = false
     )
-    (select 'band' as key, load_value as value, date from logged
-      where name = 'Muscle-up' and load_type = 'assisted' and load_value is not null
-      order by load_value desc, date desc limit 1)
+    -- Unassisted is the goal itself: bodyweight counts as 0, and so does any
+    -- added weight. An attempt with no reps does not.
+    (select 'band' as key, value, date from (
+        select case when load_type = 'bodyweight' then 0 else least(load_value, 0) end as value, date
+        from logged where name = 'Muscle-up' and metric_value > 0
+      ) mu
+      where value is not null
+      order by value desc, date desc limit 1)
     union all
     -- Rep-qualified: the roadmap asks for +12-13kg *at 3-5 reps*, so a heavy
     -- single would not satisfy it and must not be read as if it did.
