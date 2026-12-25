@@ -27,16 +27,11 @@ export function PrBoard({ rows }: { rows: Record<string, unknown>[] }) {
             {/* One real set, not a lifetime high-water mark: the reps and the load
                 they were done at travel together, so the row can't imply a set
                 that never happened. */}
-            <td>
+            <td className="pr-best">
               {r.best_metric == null ? "—" : (
                 <>
-                  {Number(r.best_metric)}
-                  {r.best_load != null && (
-                    <span className="pr-at">
-                      {" @ "}
-                      {fmtKg(Number(r.best_load))}
-                    </span>
-                  )}
+                  {r.best_load != null && <span className="pr-at">{Number(r.best_metric)} @ </span>}
+                  <b>{r.best_load != null ? fmtKg(Number(r.best_load)) : Number(r.best_metric)}</b>
                 </>
               )}
             </td>
