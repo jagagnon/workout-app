@@ -51,7 +51,10 @@ test("a lift earns its row through load, assist or time, not reps", () => {
   const heavier = [p("external", 20, 8), p("external", 20, 8), p("external", 22.5, 8)];
   assert.equal(hasProgressed(heavier), true);
   assert.equal(hasProgressed([...heavier, p("external", 20, 8)]), true, "a lighter day does not lose the row");
-  assert.equal(hasProgressed(heavier.slice(1)), false, "two sessions are too few");
+  assert.equal(hasProgressed(heavier.slice(1)), true, "two sessions are enough");
+  assert.equal(hasProgressed(heavier.slice(2)), false, "one session has nothing to rise from");
+  assert.equal(hasProgressed([26, 16, 20, 24].map((kg) => p("external", kg))), true, "a heavy first session does not hide it");
+  assert.equal(hasProgressed([p("bodyweight", null), p("bodyweight", null), p("external", 12)]), true, "weight added to a bodyweight lift");
   assert.equal(hasProgressed([p("assisted", -20), p("assisted", -15), p("assisted", -10)]), true);
   assert.equal(hasProgressed([p("external", 20), p("external", 20), p("external", 17.5)]), false);
   assert.equal(hasProgressed([8, 10, 12].map((n) => p("bodyweight", null, n))), false);
