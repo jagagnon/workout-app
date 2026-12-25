@@ -120,7 +120,7 @@ a { color: inherit; text-decoration: none; }
   letter-spacing: -0.005em;
   color: var(--text);
 }
-/* The load the best set was done at — subordinate to the rep count it qualifies. */
+/* The reps of a loaded best set, subordinate to the load they were done at. */
 .pr-at { color: var(--text-faint); font-size: 13px; }
 
 .pr tr:last-child td { border-bottom: none; }

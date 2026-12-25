@@ -39,8 +39,8 @@ function RecordRow({ row }: { row: PrRow }) {
         {spark.length > 1 ? <Sparkline data={spark} /> : <div className="pr-spark-flat" />}
       </div>
       <span className="pr-best">
-        <b>{fmtMetric(best)}</b>
-        {byLoad && <span className="pr-at"> @ {fmtLoad(best)}</span>}
+        {byLoad && <span className="pr-at">{fmtMetric(best)} @ </span>}
+        <b>{byLoad ? fmtLoad(best) : fmtMetric(best)}</b>
       </span>
     </div>
   );
