@@ -39,20 +39,19 @@ export function bestSet(history: HistoryPoint[]): HistoryPoint {
 }
 
 /**
- * Whether a lift has ever moved on from its first session: more weight or less assist, or
- * a longer hold or distance at the same load. More reps alone do not count: accessory reps
- * are held fixed on purpose, so they say nothing about progress.
+ * Whether a lift ever went up from one session to a later one: more weight or less assist,
+ * or a longer hold or distance without dropping load. Any rise counts, so a heavy first
+ * session or a light spell does not hide it. More reps alone do not: accessory reps are
+ * held fixed on purpose, so they say nothing about progress.
  */
 export function hasProgressed(history: HistoryPoint[]): boolean {
-  if (history.length < 3) return false;
-  const [first, ...later] = history;
-  const byLoad = trendsByLoad(history);
-  const load = (h: HistoryPoint) => (byLoad ? trendValue(h, true) ?? 0 : 0);
-  return later.some((h) =>
-    Number(h.metric_value) > 0 && (
-      load(h) > load(first) ||
-      (h.metric_type !== "reps" && load(h) === load(first) && Number(h.metric_value) > Number(first.metric_value))
-    ));
+  const done = history
+    .filter((h) => Number(h.metric_value) > 0)
+    .map((h) => ({ load: trendValue(h, true), metric: Number(h.metric_value), timed: h.metric_type !== "reps" }))
+    .filter((h): h is { load: number; metric: number; timed: boolean } => h.load != null);
+  return done.some((later, i) => done.slice(0, i).some((earlier) =>
+    later.load > earlier.load ||
+    (later.timed && earlier.timed && later.load === earlier.load && later.metric > earlier.metric)));
 }
 
 const UNIT: Record<string, string> = { seconds: "s", meters: "m" };
