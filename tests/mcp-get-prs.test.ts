@@ -11,6 +11,12 @@ const DATES = [RECENT, OLD];
 const KEY = "test-mcp-secret-get-prs";
 const NEVER = "MCP never-logged lift";
 const STALE = "MCP stale last-session lift";
+const UPPER = "MCP upper-only lift";
+const LOWER = "MCP lower-only lift";
+const CORE = "MCP core lift";
+const EXTRA = [NEVER, STALE, UPPER, LOWER, CORE];
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const MCP_PAYLOAD_LIMIT = 30_000;
 
 function parseSse(body: string): { result?: { content?: Array<{ text?: string }>; isError?: boolean } } {
   const data = body.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim()).join("\n");
@@ -31,13 +37,39 @@ async function callGetPrs(args: Record<string, unknown>) {
   assert.equal(msg.result?.isError, undefined, msg.result?.content?.[0]?.text);
   const payload = msg.result?.content?.[0]?.text ?? "";
   assert.ok(payload.length > 0, "get_prs returned empty text");
-  return JSON.parse(payload) as Array<Record<string, unknown>>;
+  return { rows: JSON.parse(payload) as Array<Record<string, unknown>>, payload };
+}
+
+function assertCompact(rows: Array<Record<string, unknown>>) {
+  for (const row of rows) {
+    assert.equal(typeof row.canonical_name, "string");
+    assert.ok(row.exercise_id != null);
+    for (const [key, value] of Object.entries(row)) {
+      assert.notEqual(value, null, `${row.canonical_name}.${key} should be omitted when null`);
+      assert.notEqual(value, undefined, `${row.canonical_name}.${key} should be omitted when undefined`);
+    }
+    if ("last_date" in row) {
+      assert.match(String(row.last_date), DAY, `${row.canonical_name} last_date should be YYYY-MM-DD`);
+    }
+  }
+}
+
+async function namesForRegion(region: "U" | "L") {
+  const rows = await sql`
+    select canonical_name from exercise
+    where region is null or region = 'core' or region = ${region}`;
+  return new Set(rows.map((r) => r.canonical_name as string));
 }
 
 before(async () => {
   process.env.MCP_SECRET = KEY;
-  await sql`insert into exercise (canonical_name, is_key) values (${NEVER}, false), (${STALE}, false)
-            on conflict (canonical_name) do nothing`;
+  await sql`insert into exercise (canonical_name, is_key, region) values
+              (${NEVER}, false, null),
+              (${STALE}, false, 'L'),
+              (${UPPER}, false, 'U'),
+              (${LOWER}, false, 'L'),
+              (${CORE}, false, 'core')
+            on conflict (canonical_name) do update set region = excluded.region`;
   await logWorkout({ date: RECENT, region: "U",
     entries: [{ exercise: "Push-ups", metric: 8, load_type: "added", load_value: 10, set_reps: [8, 7, 6] }] });
   await logWorkout({ date: OLD, region: "L",
@@ -47,14 +79,15 @@ before(async () => {
 after(async () => {
   await sql`delete from entry where session_id in (select id from session where date in ${sql(DATES)})`;
   await sql`delete from session where date in ${sql(DATES)}`;
-  await sql`delete from exercise where canonical_name in (${NEVER}, ${STALE})`;
+  await sql`delete from exercise where canonical_name in ${sql(EXTRA)}`;
   await sql.end();
 });
 
 test("get_prs default returns the key board with last_* fields", async () => {
-  const rows = await callGetPrs({});
+  const { rows } = await callGetPrs({});
   assert.ok(rows.length >= 1);
   assert.ok(rows.length <= 10);
+  assertCompact(rows);
   const push = rows.find((r) => r.canonical_name === "Push-ups");
   assert.ok(push);
   assert.equal(Number(push.last_load), 10);
@@ -62,18 +95,48 @@ test("get_prs default returns the key board with last_* fields", async () => {
   assert.deepEqual(push.last_set_reps, [8, 7, 6]);
 });
 
-test("get_prs all:true returns every tracked lift, including never-logged and stale last sessions", async () => {
-  const rows = await callGetPrs({ all: true });
-  const key = await callGetPrs({});
+test("get_prs all:true omits null keys, shortens last_date, and stays under 30 KB", async () => {
+  const { rows, payload } = await callGetPrs({ all: true });
+  const { rows: key } = await callGetPrs({});
   assert.ok(rows.length > key.length);
+  assertCompact(rows);
+  assert.ok(payload.length < MCP_PAYLOAD_LIMIT, `get_prs all:true payload is ${payload.length} bytes`);
+
   const never = rows.find((r) => r.canonical_name === NEVER);
   assert.ok(never);
-  assert.equal(never.last_date, null);
-  assert.equal(never.last_metric, null);
-  assert.equal(never.best_metric, null);
+  assert.equal("last_date" in never, false);
+  assert.equal("last_metric" in never, false);
+  assert.equal("best_metric" in never, false);
+
   const stale = rows.find((r) => r.canonical_name === STALE);
   assert.ok(stale, "expected a lift whose last session is older than 90 days");
-  assert.equal(stale.best_metric, null);
+  assert.equal("best_metric" in stale, false);
   assert.equal(Number(stale.last_load), 16);
-  assert.equal(new Date(stale.last_date as string).toISOString().slice(0, 10), OLD);
+  assert.equal(stale.last_date, OLD);
+});
+
+test("get_prs region U and L return that day plus core and untagged lifts", async () => {
+  const { rows: all } = await callGetPrs({ all: true });
+  const { rows: upper, payload: upperPayload } = await callGetPrs({ all: true, region: "U" });
+  const { rows: lower, payload: lowerPayload } = await callGetPrs({ all: true, region: "L" });
+  const expectU = await namesForRegion("U");
+  const expectL = await namesForRegion("L");
+
+  assert.deepEqual(new Set(upper.map((r) => r.canonical_name as string)), expectU);
+  assert.deepEqual(new Set(lower.map((r) => r.canonical_name as string)), expectL);
+  assert.ok(upper.length < all.length);
+  assert.ok(lower.length < all.length);
+  assert.ok(upperPayload.length < MCP_PAYLOAD_LIMIT);
+  assert.ok(lowerPayload.length < MCP_PAYLOAD_LIMIT);
+
+  assert.ok(upper.some((r) => r.canonical_name === UPPER));
+  assert.ok(upper.some((r) => r.canonical_name === CORE));
+  assert.ok(upper.some((r) => r.canonical_name === NEVER));
+  assert.equal(upper.find((r) => r.canonical_name === LOWER), undefined);
+
+  assert.ok(lower.some((r) => r.canonical_name === LOWER));
+  assert.ok(lower.some((r) => r.canonical_name === CORE));
+  assert.ok(lower.some((r) => r.canonical_name === NEVER));
+  assert.ok(lower.some((r) => r.canonical_name === STALE));
+  assert.equal(lower.find((r) => r.canonical_name === UPPER), undefined);
 });
