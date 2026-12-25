@@ -24,6 +24,7 @@ test("the region tag wins over words that look like another group", () => {
   assert.equal(movementOf("Landmine rotational press", "core"), "core");
   assert.equal(movementOf("Copenhagen plank dips", "core"), "core");
   assert.equal(movementOf("L-sit hold", "core"), "skills");
+  assert.equal(movementOf("Long lever rocking planks", "core"), "core");
 });
 
 test("untagged legs and core are still found by name", () => {
@@ -34,4 +35,11 @@ test("untagged legs and core are still found by name", () => {
     assert.equal(movementOf(n, null), "core", n);
   }
   assert.equal(movementOf("Something new", "U"), "other");
+});
+
+test("a drill tagged for upper days still finds its group", () => {
+  assert.equal(movementOf("Bird dog", "U"), "core");
+  assert.equal(movementOf("Couch stretch", "U"), "legs");
+  assert.equal(movementOf("Dead hang", "U"), "pull");
+  assert.equal(movementOf("Wall slides", "U"), "push");
 });
