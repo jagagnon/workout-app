@@ -47,3 +47,14 @@ export function resolveSessionDate(
   if (input.date) return input.date;
   return calendarDate(now, input.timeZone || "Europe/Zurich");
 }
+
+// Session dates are calendar keys (a date column, or midnight UTC). Read that
+// day back. Do not reinterpret it in the browser's zone.
+export function storedKey(value: unknown): string {
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  const s = String(value);
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(s);
+  if (m) return m[1];
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? s : d.toISOString().slice(0, 10);
+}

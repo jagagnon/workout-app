@@ -14,20 +14,20 @@ test.beforeEach(async ({ context }) => {
 test("dashboard renders the ladder and its cards", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: /muscle.?up project/i })).toBeVisible();
-  await expect(page.getByText("Current Assist")).toBeVisible();
-  await expect(page.getByText("PR Board")).toBeVisible();
-  await expect(page.getByText("Training Calendar")).toBeVisible();
+  await expect(page.getByText("25 kg").first()).toBeVisible();
+  await expect(page.locator(".step")).toHaveCount(2);
+  await expect(page.getByText("Last 3 weeks")).toBeVisible();
 });
 
 test("current assist is dated so a stale reading is visible", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator(".stat-meta")).toContainText("as of");
+  await expect(page.locator(".stat-meta")).toContainText("As of");
 });
 
 test("all PRs is reachable and rows carry a unit caption", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: /All PRs/ }).click();
-  await expect(page.getByRole("heading", { name: "All PRs" })).toBeVisible();
+  await page.getByRole("link", { name: "Records" }).click();
+  await expect(page.getByRole("heading", { name: "Records" })).toBeVisible();
   await expect(page.locator(".pr-section-caption").first()).toBeVisible();
   // Sections start collapsed; the rows only show once one is opened.
   await page.locator(".pr-section-head").first().click();
@@ -39,4 +39,25 @@ test("an exercise page opens from the PR board", async ({ page }) => {
   await page.locator(".pr-section-head").first().click();
   await page.locator(".pr-name").first().click();
   await expect(page.getByText("Progression")).toBeVisible();
+});
+
+test("today's card starts the planned session, and the menu stays off the log page", async ({ page }) => {
+  await page.goto("/");
+  const today = await page.evaluate(() => new Date().toLocaleDateString("en-CA"));
+  await page.request.post("/api/plan", { data: { date: today, region: "L", stimulus: "Volume", body: "B1: Dips 3x8" } });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Today: Lower, Volume" })).toBeVisible();
+  await page.getByRole("link", { name: "Start session" }).click();
+  await expect(page.getByRole("heading", { name: "Lower, Volume" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main" })).toHaveCount(0);
+});
+
+test("no page is wider than a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const path of ["/", "/prs", "/sessions", "/exercise/Pull-ups"]) {
+    await page.goto(path);
+    await expect(page.locator(".card").first()).toBeVisible();
+    await expect(page.locator(".today-card a, .pr, .session-row, .recharts-wrapper").first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBe(390);
+  }
 });

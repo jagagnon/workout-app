@@ -1,122 +1,72 @@
 import Link from "next/link";
-import { muscleUpContext, muscleUpLadder, prBoard, recentCalendar, roadmapAchieved } from "../lib/progress";
-import { LadderChart } from "./components/LadderChart";
-import { PrBoard } from "./components/PrBoard";
-import { WorkoutCalendar } from "./components/WorkoutCalendar";
-import { LocalRoadmapGates } from "./components/LocalRoadmapGates";
-import { TodaysUpperWarmup } from "./components/TodaysUpperWarmup";
+import { muscleUpContext, muscleUpLadder, recentCalendar, roadmapAchieved } from "../lib/progress";
+import { plansAroundToday } from "../lib/plans";
+import { GOAL } from "../lib/roadmap";
+import { daysUntil } from "../lib/countdown";
 import { fmtDay } from "../lib/date-format";
-import { countdown } from "../lib/countdown";
+import { LadderChart } from "./components/LadderChart";
+import { LocalDay } from "./components/LocalDay";
+import { Roadmap } from "./components/Roadmap";
+import { TodayCard } from "./components/TodayCard";
+import { WorkoutCalendar } from "./components/WorkoutCalendar";
 
 export const dynamic = "force-dynamic";
 
-const GOAL = new Date("2026-12-01T00:00:00Z");
-const PROGRAM_START = new Date("2026-06-01T00:00:00Z");
-
-const fmtDate = (d: unknown) => fmtDay(d as string);
-
 export default async function Home() {
-  const [ladderRaw, prs, calendarRows, muCtx, achieved] = await Promise.all([
-    muscleUpLadder(), prBoard(), recentCalendar(), muscleUpContext(), roadmapAchieved(),
+  const [ladderRaw, calendarRows, muCtx, achieved, plans] = await Promise.all([
+    muscleUpLadder(), recentCalendar(), muscleUpContext(), roadmapAchieved(), plansAroundToday(),
   ]);
 
   const ladder = (ladderRaw as Array<{ date: unknown; load_value: number | null; metric_value: number }>)
     .filter((r) => r.load_value != null)
     .map((r) => ({
       t: new Date(r.date as string).getTime(),
-      label: fmtDate(r.date),
+      label: fmtDay(r.date as string),
       kg: Number(r.load_value),
       reps: Number(r.metric_value),
     }));
-
   const last = ladder.length ? ladder[ladder.length - 1] : null;
-  const currentKg = last ? last.kg : null;
-
-  const { days, elapsed } = countdown(PROGRAM_START, GOAL);
-
-  const assistSub =
-    currentKg == null ? "no data yet"
-    : currentKg < 0 ? `${Math.abs(currentKg)} kg from a clean rep`
-    : currentKg === 0 ? "bodyweight reached — ascend"
-    : `+${currentKg} kg weighted`;
-
-  // The ladder only moves when a muscle-up is logged, so the headline number can sit
-  // still while training continues. Say when it was set, and what has happened since.
-  const staleNote =
-    muCtx.upper_since > 0
-      ? ` · ${muCtx.upper_since} upper session${muCtx.upper_since === 1 ? "" : "s"} since`
-      : " · latest session";
+  const days = daysUntil(new Date(`${GOAL}T00:00:00Z`));
 
   return (
-    <main className="wrap">
-      <header className="topbar rise" style={{ animationDelay: "0ms" }}>
-        <div>
-          <div className="kicker">Strength · Actuals</div>
-          <h1 className="wordmark">The Muscle&#8209;Up<br /><span>Project</span></h1>
-          <Link href="/log" className="log-link">Log today&rsquo;s session &rarr;</Link>
-        </div>
-        <div className="countdown">
-          <div className="num">{days}</div>
-          <div className="lbl">days to goal · Dec &rsquo;26</div>
-        </div>
+    <main className="page">
+      <header className="page-head">
+        <h1>Muscle-up project</h1>
+        <LocalDay />
       </header>
 
-      <div className="goalrail rise" style={{ animationDelay: "40ms" }} role="img" aria-label={`${Math.round(elapsed * 100)}% of the program window elapsed`}>
-        <i style={{ width: `${elapsed * 100}%` }} />
-      </div>
+      <TodayCard plans={plans} sessions={calendarRows} />
 
-      <section className="card hero rise" style={{ animationDelay: "70ms" }}>
-        <div className="hero-chart">
-          <LadderChart data={ladder} />
-        </div>
-      </section>
-
-      <div className="grid">
-        <section className="card stat-card rise" style={{ animationDelay: "140ms" }}>
-          <div className="card-title">Current Assist</div>
-          <div className="stat-value accent">
-            {currentKg == null ? "—" : Math.abs(currentKg)}
-            {currentKg != null && <small>KG</small>}
-          </div>
-          <div className="stat-sub">{assistSub}</div>
+      <section className="card">
+        <h2>Muscle-up</h2>
+        <div className="stats">
           {last && (
-            <div className="stat-meta">
-              <div><span className="meta-k">best set</span>{last.reps} {last.reps === 1 ? "rep" : "reps"} at this assist</div>
-              <div><span className="meta-k">as of</span>{fmtDate(muCtx.last_date)}{staleNote}</div>
+            <div>
+              <strong>{last.kg === 0 ? "No assist" : `${last.kg > 0 ? "+" : ""}${Math.abs(last.kg)} kg`}</strong>
+              <span className="dim">
+                {last.kg < 0 ? "of assist, for " : last.kg > 0 ? "added, for " : "for "}
+                {last.reps} {last.reps === 1 ? "rep" : "reps"}
+              </span>
             </div>
           )}
-        </section>
-
-        <TodaysUpperWarmup />
-
-        <section className="card span2 rise" style={{ animationDelay: "210ms" }}>
-          <div className="card-title-row">
-            <div className="card-title">Roadmap Gates</div>
-            <span className="cal-hint">to {GOAL.toISOString().slice(0, 7)}</span>
+          <div>
+            <strong>{days > 0 ? `${days} ${days === 1 ? "day" : "days"}` : days === 0 ? "Today" : fmtDay(GOAL)}</strong>
+            <span className="dim">{days > 0 ? `to goal, ${fmtDay(GOAL)}` : days === 0 ? "is goal day" : "goal date, now past"}</span>
           </div>
-          <LocalRoadmapGates achieved={achieved} />
-        </section>
+        </div>
+        <LadderChart data={ladder} />
+        {/* The number only moves when a muscle-up is logged, so say how old it is. */}
+        {last && (
+          <p className="dim stat-meta">
+            As of {fmtDay(muCtx.last_date as string)}
+            {muCtx.upper_since > 0 && `, ${muCtx.upper_since} upper session${muCtx.upper_since === 1 ? "" : "s"} since`}
+          </p>
+        )}
+      </section>
 
-        <section className="card rise" style={{ animationDelay: "245ms" }}>
-          <div className="card-title-row">
-            <div className="card-title">PR Board</div>
-            <Link href="/prs" className="card-title-nav">All PRs &rarr;</Link>
-          </div>
-          <PrBoard rows={prs} />
-        </section>
+      <section className="card"><Roadmap achieved={achieved} /></section>
 
-        <Link href="/sessions" className="card span2 cal-card rise" style={{ animationDelay: "315ms" }}>
-          <div className="card-title-row">
-            <div className="card-title">Training Calendar</div>
-            <span className="cal-hint">Full log &rarr;</span>
-          </div>
-          {calendarRows.length === 0 ? (
-            <div className="empty">No sessions yet. Say &ldquo;log my session&rdquo; to Claude and refresh.</div>
-          ) : (
-            <WorkoutCalendar rows={calendarRows} />
-          )}
-        </Link>
-      </div>
+      <Link href="/sessions" className="card"><WorkoutCalendar rows={calendarRows} /></Link>
     </main>
   );
 }

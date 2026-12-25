@@ -1,23 +1,20 @@
-import Link from "next/link";
-import { allExercisePrs } from "../../lib/progress";
-import { PrDumbbellChart } from "../components/PrDumbbellChart";
+import { allExercisePrs, prBoard } from "../../lib/progress";
+import { PrBoard } from "../components/PrBoard";
+import { RecordList } from "../components/RecordList";
 
 export const dynamic = "force-dynamic";
 
-export default async function PrsPage() {
-  const rows = await allExercisePrs();
+export default async function RecordsPage() {
+  const [key, all] = await Promise.all([prBoard(), allExercisePrs()]);
 
   return (
-    <main className="wrap">
-      <header className="topbar rise">
-        <div>
-          <Link href="/" className="back">&larr; Dashboard</Link>
-          <h1 className="wordmark" style={{ fontSize: "clamp(28px, 6vw, 44px)" }}>All PRs</h1>
-        </div>
-      </header>
-      <section className="card rise" style={{ animationDelay: "70ms" }}>
-        <PrDumbbellChart rows={rows} />
+    <main className="page">
+      <header className="page-head"><h1>Records</h1></header>
+      <section className="card">
+        <h2>Key lifts</h2>
+        <PrBoard rows={key} />
       </section>
+      <RecordList rows={all} />
     </main>
   );
 }

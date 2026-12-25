@@ -23,23 +23,13 @@ type PrRow = {
 
 type Bucket = "assisted" | "added" | "reps" | "hold" | "distance";
 
-// Each section owns its own axis and unit. Holds are measured in seconds and reps in
-// reps — putting them on one shared scale ranked a 30s hold above 15 push-ups.
-// Values stay signed so that, in every section, rightward means better.
+// Holds are measured in seconds and reps in reps, so each section names its unit.
 const SECTIONS: Record<Bucket, { title: string; caption: string; fmt: (v: number) => string }> = {
-  assisted: {
-    title: "Assisted",
-    caption: "assistance dropping toward bodyweight →",
-    fmt: (v) => `${Math.abs(v)}kg`,
-  },
-  added: {
-    title: "Loaded",
-    caption: "load added →",
-    fmt: (v) => `${v > 0 ? "+" : ""}${v}kg`,
-  },
-  reps: { title: "Bodyweight Reps", caption: "reps →", fmt: (v) => `${v}` },
-  hold: { title: "Holds", caption: "seconds held →", fmt: (v) => `${v}s` },
-  distance: { title: "Carries", caption: "metres →", fmt: (v) => `${v}m` },
+  assisted: { title: "Assisted", caption: "kg of assist", fmt: (v) => `${Math.abs(v)}` },
+  added: { title: "Loaded", caption: "kg added", fmt: (v) => `${v > 0 ? "+" : ""}${v}` },
+  reps: { title: "Bodyweight", caption: "reps", fmt: (v) => `${v}` },
+  hold: { title: "Holds", caption: "seconds", fmt: (v) => `${v}` },
+  distance: { title: "Carries", caption: "metres", fmt: (v) => `${v}` },
 };
 const ORDER: Bucket[] = ["assisted", "added", "reps", "hold", "distance"];
 
@@ -94,18 +84,9 @@ function currentFor(row: PrRow, bucket: Bucket, start: number): number {
 
 const fmtDate = (d: string) => fmtDay(d);
 
-
-function DumbbellRow({
-  row, bucket, start, current, min, max, fmt,
-}: {
-  row: PrRow; bucket: Bucket; start: number; current: number;
-  min: number; max: number; fmt: (v: number) => string;
+function RecordRow({ row, bucket, start, current, fmt }: {
+  row: PrRow; bucket: Bucket; start: number; current: number; fmt: (v: number) => string;
 }) {
-  const pct = (v: number) => (min === max ? 50 : ((v - min) / (max - min)) * 100);
-  const startPct = pct(start);
-  const currentPct = pct(current);
-  const lo = Math.min(startPct, currentPct);
-  const hi = Math.max(startPct, currentPct);
   const spark = row.history
     .map((h) => ({ t: new Date(h.date).getTime(), label: fmtDate(h.date), v: valueFor(h, bucket) }))
     .filter((d): d is { t: number; label: string; v: number } => d.v != null);
@@ -121,19 +102,14 @@ function DumbbellRow({
       <div className="pr-spark">
         {spark.length > 1 ? <Sparkline data={spark} fmt={fmt} /> : <div className="pr-spark-flat" />}
       </div>
-      <div className="pr-track">
-        <div className="pr-connector" style={{ left: `${lo}%`, width: `${hi - lo}%` }} />
-        <div className="pr-dot start" style={{ left: `${startPct}%` }} />
-        <div className="pr-dot current" style={{ left: `${currentPct}%` }} />
-        <div className="pr-val start" style={{ left: `${startPct}%` }}>{fmt(start)}</div>
-        <div className="pr-val current" style={{ left: `${currentPct}%` }}>{fmt(current)}</div>
-      </div>
+      <span className="pr-from">{start === current ? "" : `${fmt(start)} →`}</span>
+      <b className="pr-best">{fmt(current)}</b>
     </div>
   );
 }
 
-export function PrDumbbellChart({ rows }: { rows: PrRow[] }) {
-  if (!rows.length) return <div className="empty">No PRs yet — log a session to start tracking.</div>;
+export function RecordList({ rows }: { rows: PrRow[] }) {
+  if (!rows.length) return <div className="card empty">No records yet — log a session to start tracking.</div>;
 
   // rows arrive key-lifts-first from the query; Map preserves that within each section.
   const grouped = new Map<Bucket, Array<{ row: PrRow; start: number; current: number }>>();
@@ -148,33 +124,30 @@ export function PrDumbbellChart({ rows }: { rows: PrRow[] }) {
   const sections = ORDER.map((bucket) => {
     const items = grouped.get(bucket);
     if (!items?.length) return null;
-    const vals = items.flatMap((it) => [it.start, it.current]);
     // Cluster same-family exercises together (e.g. all row variations) instead of
     // straight alphabetical, so the parent movement and its variants read as a group.
     const clustered = clusterByFamily(
       items.map((it) => ({ ...it, canonical_name: it.row.canonical_name, family: it.row.family, is_key: it.row.is_key })),
     );
-    return { bucket, ...SECTIONS[bucket], clustered, min: Math.min(...vals), max: Math.max(...vals) };
+    return { bucket, ...SECTIONS[bucket], clustered };
   }).filter((s): s is NonNullable<typeof s> => s != null);
 
   return (
     <>
       {sections.map((s) => (
-        <details className="pr-section" key={s.bucket}>
+        <details className="card pr-section" key={s.bucket}>
           <summary className="pr-section-head">
-            <div className="pr-section-title">{s.title} <span className="pr-section-count">· {s.clustered.length}</span></div>
-            <div className="pr-section-caption">{s.caption}</div>
+            <h2>{s.title}</h2>
+            <span className="dim pr-section-caption">{s.clustered.length} {s.clustered.length === 1 ? "lift" : "lifts"}, {s.caption}</span>
           </summary>
           {s.clustered.map(({ item: { row, start, current }, familyHeader }) => (
             <Fragment key={row.exercise_id}>
               {familyHeader && <div className="pr-family-title">{familyHeader}</div>}
-              <DumbbellRow
+              <RecordRow
                 row={row}
                 bucket={s.bucket}
                 start={start}
                 current={current}
-                min={s.min}
-                max={s.max}
                 fmt={s.fmt}
               />
             </Fragment>

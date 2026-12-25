@@ -34,15 +34,8 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="wrap login-page">
-      <div className="topbar">
-        <div>
-          <div className="kicker">Strength · Actuals</div>
-          <h1 className="wordmark">
-            The Muscle-Up <span>Project</span>
-          </h1>
-        </div>
-      </div>
+    <main className="page">
+      <header className="page-head"><h1>Muscle-up project</h1></header>
       <div className="card">
         <form className="login-form" onSubmit={submit}>
           <label className="login-label" htmlFor="passcode">

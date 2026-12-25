@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { recentSessions } from "../../lib/progress";
 import { formatLoad } from "../../lib/load";
 import { SetResult } from "../components/SetResult";
@@ -19,15 +18,9 @@ export default async function SessionsPage() {
   }>;
 
   return (
-    <main className="wrap">
-      <header className="topbar rise">
-        <div>
-          <Link href="/" className="back">&larr; Dashboard</Link>
-          <h1 className="wordmark" style={{ fontSize: "clamp(28px, 6vw, 44px)" }}>Sessions</h1>
-        </div>
-      </header>
-      <section className="card rise" style={{ animationDelay: "70ms" }}>
-        <div className="card-title">Recent Sessions</div>
+    <main className="page">
+      <header className="page-head"><h1>Sessions</h1></header>
+      <section className="card">
         {sess.length === 0 ? (
           <div className="empty">No sessions yet. Say &ldquo;log my session&rdquo; to Claude and refresh.</div>
         ) : (
@@ -37,9 +30,8 @@ export default async function SessionsPage() {
                 <summary>
                   <span className="date">{fmtDate(s.date)}</span>
                   {s.region && <span className={`tag ${s.region === "U" ? "u" : "l"}`}>{s.region === "U" ? "Upper" : "Lower"}</span>}
-                  {s.type && <span className="tag">{s.type}</span>}
-                  {s.rpe != null && <span className="tag">RPE {s.rpe}</span>}
-                  <span className="cnt">{s.entries.length} {s.entries.length === 1 ? "lift" : "lifts"}</span>
+                  <span className="what">{[s.type, s.rpe != null && `RPE ${s.rpe}`].filter(Boolean).join(", ")}</span>
+                  <span className="dim">{s.entries.length} {s.entries.length === 1 ? "lift" : "lifts"}</span>
                 </summary>
                 <div className="session-detail">
                   {s.entries.map((e, i) => (

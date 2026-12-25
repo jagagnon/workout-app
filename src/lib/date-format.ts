@@ -27,3 +27,12 @@ export function fmtDay(d: string | number | Date): string {
 export function fmtDayWeekday(d: string | number | Date): string {
   return trimMonth(DAY_WEEKDAY, new Date(d));
 }
+
+const DAY_LONG = new Intl.DateTimeFormat("en-GB", {
+  weekday: "long", day: "numeric", month: "long", timeZone: "UTC",
+});
+
+/** "Wednesday 2 September" — for page headers. */
+export function fmtDayLong(d: string | number | Date): string {
+  return DAY_LONG.format(new Date(d)).replace(",", "");
+}

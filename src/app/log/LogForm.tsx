@@ -441,15 +441,15 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
   return (
     <>
       {!plan && (
-        <p className="empty center rise" style={{ marginBottom: 18 }}>
+        <p className="empty center">
           No plan logged for {date}. Add exercises below.
         </p>
       )}
       {/* Only when nothing could be parsed out of the body — otherwise the cards
           are the prescription and repeating it as text is noise. */}
       {plan && !items.length && (
-        <section className="card rise" style={{ marginBottom: 18 }}>
-          <div className="card-title">Prescribed</div>
+        <section className="card" style={{ marginBottom: 18 }}>
+          <h2>Prescribed</h2>
           <pre className="log-plan-body">{plan.body}</pre>
         </section>
       )}
@@ -518,8 +518,8 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
       )}
 
       {results && (
-        <section className="card rise log-results">
-          <div className="card-title">Logged {date}</div>
+        <section className="card log-results">
+          <h2>Logged {date}</h2>
           {results.map((r, i) => (
             <div key={i} className={`log-result${r.written ? "" : " warn"}`}>
               {r.written ? r.display : `${r.input.exercise} — needs confirmation${r.candidates?.length ? ` (did you mean ${r.candidates[0]}?)` : ""}`}
@@ -600,7 +600,7 @@ export function LogForm({ date, region: initialRegion, planRegions = [], plan, i
       {needsPasscode && (
         <div className="log-overlay">
           <div className="card">
-            <div className="card-title">Passcode</div>
+            <h2>Passcode</h2>
             <input
               className="log-passcode" autoFocus inputMode="numeric" type="password"
               value={passcode} placeholder="······"

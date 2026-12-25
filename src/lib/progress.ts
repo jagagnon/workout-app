@@ -265,26 +265,15 @@ export async function roadmapAchieved() {
       where name = 'Muscle-up' and load_type = 'assisted' and load_value is not null
       order by load_value desc, date desc limit 1)
     union all
-    -- The count of clean negatives. The metric_type guard matters: this lift
-    -- used to be recorded in seconds, and a hold duration must never be read
-    -- as a rep count.
-    (select 'negatives', metric_value, date from logged
-      where name = 'Muscle-up negative' and metric_type = 'reps'
-      order by metric_value desc, date desc limit 1)
-    union all
     -- Rep-qualified: the roadmap asks for +12-13kg *at 3-5 reps*, so a heavy
     -- single would not satisfy it and must not be read as if it did.
     (select 'pullup', load_value, date from logged
       where name = 'Pull-ups' and load_type in ('added','external')
         and load_value is not null and metric_value between 3 and 5
       order by load_value desc, date desc limit 1)
-    union all
-    (select 'ringdip', metric_value, date from logged
-      where name = 'Ring dip' and metric_type = 'reps'
-      order by metric_value desc, date desc limit 1)
   `) as unknown as Array<{ key: MetricKey; value: string; date: string }>;
 
-  const out: Achieved = { band: null, negatives: null, pullup: null, ringdip: null };
+  const out: Achieved = { band: null, pullup: null };
   for (const r of rows) {
     out[r.key] = { value: Number(r.value), date: String(r.date) };
   }
