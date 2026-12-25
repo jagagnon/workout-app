@@ -83,7 +83,8 @@ export async function prBoard(includeAll = false, region?: "U" | "L") {
     top_load as (
       select exercise_id,
              max(load_value) filter (
-               where load_type in ('added','external','assisted')
+               where load_value is not null
+                 and load_type in ('added','external','assisted')
              ) as load_value
       from recent group by exercise_id
     ),
@@ -96,7 +97,9 @@ export async function prBoard(includeAll = false, region?: "U" | "L") {
              min(r.load_type) as best_load_type
       from recent r
       join top_load t on t.exercise_id = r.exercise_id
-      where (t.load_value is null and r.load_type = 'bodyweight')
+      -- Null load is unloaded, whether the row was stored as bodyweight or as
+      -- external/added with an empty kg. Those sets still earn a 90-day best.
+      where (t.load_value is null and r.load_value is null)
          or (t.load_value is not null and r.load_value = t.load_value)
       group by r.exercise_id, t.load_value
     ),
@@ -203,7 +206,12 @@ export async function muscleUpContext() {
 // Skipped entries are NOT filtered out here (unlike every PR/progression query):
 // a skip is an adherence signal the generator should see when autoregulating, so
 // it rides along flagged rather than vanishing. Same for recentSessions below.
-export async function recentActuals(region: "U" | "L", limit = 4) {
+export async function recentActuals(
+  region: "U" | "L",
+  limit = 4,
+  since?: string,
+  until?: string,
+) {
   return (await sql`
     select s.date, s.region, s.type, s.rpe,
            json_agg(json_build_object(
@@ -216,6 +224,8 @@ export async function recentActuals(region: "U" | "L", limit = 4) {
     join entry e on e.session_id = s.id
     join exercise x on x.id = e.exercise_id
     where s.region = ${region}
+    ${since ? sql`and s.date >= ${since}` : sql``}
+    ${until ? sql`and s.date <= ${until}` : sql``}
     group by s.id
     order by s.date desc
     limit ${limit}
@@ -309,9 +319,14 @@ export async function roadmapAchieved() {
       where e.skipped = false
     )
     -- Unassisted is the goal itself: bodyweight counts as 0, and so does any
-    -- added weight. An attempt with no reps does not.
+    -- added weight or a dropped band (assisted 0). An attempt with no reps does not.
     (select 'band' as key, value, date from (
-        select case when load_type = 'bodyweight' then 0 else least(load_value, 0) end as value, date
+        select case
+          when load_type = 'bodyweight' then 0
+          when load_type = 'assisted' and load_value is not null and load_value >= 0 then 0
+          when load_type <> 'assisted' and (load_value is null or load_value >= 0) then 0
+          else least(load_value, 0)
+        end as value, date
         from logged where name = 'Muscle-up' and metric_value > 0
       ) mu
       where value is not null

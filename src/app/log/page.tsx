@@ -3,27 +3,15 @@ import Link from "next/link";
 import { sql } from "../../db/client";
 import { chooseLogPlan, plansForDate } from "../../lib/plans";
 import { parsePlanBody, extractPreface } from "../../lib/plan-body";
-import { matchExercise, type ExerciseRow } from "../../lib/exercises";
+import { splitPlanForLog } from "../../lib/log-split";
 import { recentPerExercise } from "../../lib/progress";
 import { isCalendarDate } from "../../lib/calendar-date";
 import { fmtDayLong } from "../../lib/date-format";
 import { UPPER_WARMUP } from "../../lib/warmup";
 import { LogForm, type RegistryRow } from "./LogForm";
 import { LocalDateGate } from "./LocalDateGate";
-import type { PlanItem } from "../../lib/types";
 
 export const dynamic = "force-dynamic";
-
-// The form's exercise dropdown is keyed on canonical names, so a prescribed lift
-// has to be resolved before it can be pre-selected. A fuzzy hit is pre-selected
-// too — it shows as a canonical name in the dropdown, so a wrong guess is visible
-// and one tap away from being corrected, unlike a fuzzy write.
-function resolveNames(items: PlanItem[], registry: ExerciseRow[]): PlanItem[] {
-  return items.map((i) => {
-    const m = matchExercise(i.exercise, registry);
-    return m.canonical_name ? { ...i, exercise: m.canonical_name } : { ...i, exercise: "" , cue: i.cue ?? `couldn't match "${i.exercise}"` };
-  });
-}
 
 export default async function LogPage({
   searchParams,
@@ -37,7 +25,11 @@ export default async function LogPage({
 
   const [plans, loggedRows, registry] = await Promise.all([
     plansForDate(date),
-    sql`select region from session where date = ${date}` as unknown as Promise<Array<{ region: string | null }>>,
+    sql`
+      select s.region from session s
+      where s.date = ${date}
+        and exists (select 1 from entry e where e.session_id = s.id)
+    ` as unknown as Promise<Array<{ region: string | null }>>,
     sql`
       select id, canonical_name, aliases, family, default_load_type, primary_metric, region, accessory
       from exercise order by canonical_name
@@ -53,18 +45,16 @@ export default async function LogPage({
   // plan.items is the structured prescription when the generator sent one;
   // otherwise parse the body block every existing plan already has.
   const raw = plan?.items?.length ? plan.items : parsePlanBody(plan?.body);
-  // W (warm-up) and A (plyo) stay in the stored plan — the prescription is the
-  // prescription — but neither is something to log: their movements are mostly
-  // not canonical exercises, so they arrived as empty "pick a lift" cards. They
-  // render as the text preface below instead.
-  const items = resolveNames(
-    raw.filter((i) => !["W", "A"].includes(i.block?.toUpperCase() ?? "")),
-    registry,
-  );
+  // W is never logged. A* stays a card when it is a tracked lift (e.g. Soleus
+  // raises); accessory and unmatched plyo drop to the preface. Both lists come
+  // from the same split, so a card cannot also appear as preface text.
+  const { cards: items, plyo } = splitPlanForLog(raw, registry);
   const preface = extractPreface(plan?.body);
+  preface.plyo = plyo;
   // Upper plans never carry a W line — the warm-up is the fixed routine, not
   // generated — so fall back to it whenever the plan is Upper.
   if (plan?.region === "U" && preface.warmup.length === 0) preface.warmup = UPPER_WARMUP;
+  const alreadyLogged = logged.includes(region);
 
   // One round-trip for the whole session's history, not one per card.
   const history = await recentPerExercise(items.map((i) => i.exercise).filter(Boolean));
@@ -101,6 +91,7 @@ export default async function LogPage({
         ].filter((p) => p.lines.length)}
         registry={registry}
         history={Object.fromEntries(history.map((h) => [h.canonical_name, h.points]))}
+        alreadyLogged={alreadyLogged}
       />
     </main>
   );

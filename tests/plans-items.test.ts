@@ -24,14 +24,24 @@ test("logPlan round-trips items", async () => {
   assert.equal(back?.body, "A1: Pull-ups 4x6-8");
 });
 
-test("a body-only re-write keeps existing items (back-compat with the old skill)", async () => {
-  const row = await logPlan({ date: DATE, region: "U", body: "A1: Pull-ups 4x6-8 (edited)" });
-  assert.equal(row.body, "A1: Pull-ups 4x6-8 (edited)");
-  assert.equal(row.items?.length, 1, "items were blanked by a body-only write");
+test("a body-only re-write with the same body keeps existing items", async () => {
+  const row = await logPlan({ date: DATE, region: "U", body: "A1: Pull-ups 4x6-8" });
+  assert.equal(row.body, "A1: Pull-ups 4x6-8");
+  assert.equal(row.items?.length, 1, "items were blanked by a body-only write of the same body");
+  assert.equal(row.items?.[0].tempo, "3-0-1-1");
 });
 
-test("a plan with no items at all reads back fine", async () => {
+test("a body-only re-write with a changed body replaces stale items", async () => {
+  const row = await logPlan({ date: DATE, region: "U", body: "B1: Dips 3x8" });
+  assert.equal(row.body, "B1: Dips 3x8");
+  assert.equal(row.items?.length, 1);
+  assert.equal(row.items?.[0].exercise, "Dips");
+  assert.equal(row.items?.[0].block, "B");
+});
+
+test("a body-only plan re-parses items from the body", async () => {
   const row = await logPlan({ date: DATE, region: "L", body: "A1: Squats 3x5" });
-  assert.equal(row.items, null);
-  assert.equal((await planForDate(DATE, "L"))?.items, null);
+  assert.equal(row.items?.length, 1);
+  assert.equal(row.items?.[0].exercise, "Squats");
+  assert.equal((await planForDate(DATE, "L"))?.items?.[0].reps, "5");
 });

@@ -1,5 +1,6 @@
 import { sql } from "../db/client";
 import { calendarDate } from "./calendar-date";
+import { parsePlanBody } from "./plan-body";
 import type { PlanItem } from "./types";
 
 export type Region = "U" | "L";
@@ -31,15 +32,26 @@ export async function logPlan(input: PlanInput): Promise<PlanRow> {
   const date = input.date ?? todayZurich();
   // sql.json() so postgres.js sends real jsonb; its JSONValue type doesn't admit a
   // top-level array, hence the cast.
-  const items = input.items == null ? null : sql.json(input.items as never);
+  let itemsValue: PlanItem[] | null;
+  if (input.items != null) {
+    itemsValue = input.items;
+  } else {
+    const existing = await planForDate(date, input.region);
+    // Body-only rewrite: keep items only when the body is unchanged. A corrected
+    // body with no items would otherwise leave /log rendering the old prescription.
+    if (existing && existing.body === input.body) itemsValue = existing.items;
+    else {
+      const parsed = parsePlanBody(input.body);
+      itemsValue = parsed.length ? parsed : null;
+    }
+  }
+  const items = itemsValue == null ? null : sql.json(itemsValue as never);
   const [row] = await sql`
     insert into plan (date, region, stimulus, body, items)
     values (${date}, ${input.region}, ${input.stimulus ?? null}, ${input.body}, ${items}::jsonb)
     on conflict (date, region) do update set
       stimulus = excluded.stimulus, body = excluded.body,
-      -- coalesce, not overwrite: a caller that still sends body only (the pre-items
-      -- skill version) must not blank out a structured prescription already stored.
-      items = coalesce(excluded.items, plan.items)
+      items = excluded.items
     returning date, region, stimulus, body, items
   `;
   return row as unknown as PlanRow;

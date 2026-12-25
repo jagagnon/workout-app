@@ -23,8 +23,8 @@ export function trendsByLoad(history: HistoryPoint[]): boolean {
 // A bodyweight set inside a loaded or assisted lift is a real point at 0 kg.
 export function trendValue(h: HistoryPoint, byLoad: boolean): number | null {
   if (!byLoad) return Number(h.metric_value);
-  if (h.load_type === "bodyweight") return 0;
-  return h.load_value == null ? null : Number(h.load_value);
+  if (h.load_type === "bodyweight" || h.load_value == null || Number(h.load_value) === 0) return 0;
+  return Number(h.load_value);
 }
 
 /** The all-time best: the heaviest load (or least assist) and the most reps at it, else the most reps or time. */
