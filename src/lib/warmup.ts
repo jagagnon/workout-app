@@ -5,6 +5,7 @@
 export const UPPER_WARMUP = [
   "Y-W-T",
   "Elbow scap push-ups",
+  "PVC pipe pull down ROM — 1×8–10, in front of body — no behind-the-neck pass-throughs, depress shoulders before pulling",
   "Scap pulls",
   "Banded pull-apart",
   "Ring or bar support hold — 20–30 s",
