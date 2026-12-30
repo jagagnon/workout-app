@@ -3,14 +3,8 @@
 // it lives here as a standing reference rather than in any one day's plan.
 // Shown on the dashboard and on /log for every Upper plan.
 export const UPPER_WARMUP = [
-  "Y-W-T",
-  "Elbow scap push-ups",
-  "PVC pipe pull down ROM — 1×8–10, in front of body — no behind-the-neck pass-throughs, depress shoulders before pulling",
-  "Scap pulls",
-  "Banded pull-apart",
-  "Ring or bar support hold — 20–30 s",
-  "Plank — 30 s",
-  "Side plank — 30 s each side",
-  "Reverse plank — 30 s",
-  "Jefferson curl — optional, bodyweight only, on roller, feet dorsiflexed, slow segmental roll-down",
+  "Scap pulls — 1×10, shoulders down, R focus",
+  "Banded face pulls with ER — 1×12, blades back, elbows high",
+  "Elbow scap push-ups — 1×10, push the floor away, L focus",
+  "Ring or bar support hold — 1×20 s, shoulders down, arms locked",
 ];
